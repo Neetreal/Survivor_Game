@@ -67,6 +67,10 @@ func _ready() -> void:
 		player.connect("hp_changed", _on_hp_changed)
 		player.connect("xp_changed", _on_xp_changed)
 		player.connect("stats_changed", _on_stats_changed)
+		# Игрок посчитал здоровье героя и магазина ещё в своём _ready — забираем
+		# значения сразу. Иначе до первого урона HUD показывает числа из сцены (100 / 100).
+		_on_hp_changed(int(player.get("hp")), int(player.get("max_hp")))
+		_on_xp_changed(int(player.get("xp")), int(player.get("xp_next")), int(player.get("level")))
 		_on_stats_changed()
 	update_gold(Records.gold)
 	var difficulty_color: Color = Color(0.55, 0.85, 1.0)
