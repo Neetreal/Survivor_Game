@@ -143,11 +143,24 @@ func try_fire_bolt() -> void:
 		# Разносим точки спавна вбок, чтобы снаряды не стартовали из одной точки.
 		var side_offset: float = (float(i) - float(p.bolt_count - 1) / 2.0) * 20.0
 		var spawn_pos: Vector2 = p.global_position + dir * 20.0 + Vector2(-dir.y, dir.x) * side_offset
-		var projectile = ProjectileScene.instantiate()
-		projectile.configure(angle, bolt_damage_now, p.bolt_speed, pierce_count, spawn_pos, bolt_range_now,
-			p.bolt_ricochet, p.bolt_homing, ARROW_SPRITE, ARROW_COLOR)
-		get_tree().current_scene.call_deferred("add_child", projectile)
+		spawn_bolt(angle, bolt_damage_now, p.bolt_speed, pierce_count, spawn_pos, bolt_range_now,
+			p.bolt_ricochet, p.bolt_homing)
 	AudioManager.play("shoot", -10.0)
+
+## Выстрел болтом: сначала пробуем пул, иначе создаём сцену (без пула снаряд включается в _ready).
+func spawn_bolt(angle: float, dmg: int, spd: float, pierce_count: int, spawn_position: Vector2,
+		range_limit: float, ricochet_count: int, homing: float) -> void:
+	var pool = ProjectilePool.instance
+	if pool != null and is_instance_valid(pool):
+		var pooled = pool.take("bolt")
+		if pooled != null:
+			pooled.configure(angle, dmg, spd, pierce_count, spawn_position, range_limit,
+				ricochet_count, homing, ARROW_SPRITE, ARROW_COLOR)
+			return
+	var shot = ProjectileScene.instantiate()
+	shot.configure(angle, dmg, spd, pierce_count, spawn_position, range_limit,
+		ricochet_count, homing, ARROW_SPRITE, ARROW_COLOR)
+	get_tree().current_scene.call_deferred("add_child", shot)
 
 func trigger_nova() -> void:
 	AudioManager.play("nova", -6.0)
@@ -223,10 +236,20 @@ func try_fire_fireball() -> void:
 		if p.has_evo("evo_fire"):
 			dmg = int(round(float(dmg) * 1.4))
 			radius *= 1.8
-		var fireball = FireballScene.instantiate()
-		fireball.configure(angle, dmg, 460.0, radius, spawn_pos)
-		get_tree().current_scene.call_deferred("add_child", fireball)
+		spawn_fireball(angle, dmg, 460.0, radius, spawn_pos)
 	AudioManager.play("shoot", -10.0, 0.7)
+
+## Выстрел огненным шаром: пул, иначе обычное создание сцены.
+func spawn_fireball(angle: float, dmg: int, spd: float, radius: float, spawn_position: Vector2) -> void:
+	var pool = ProjectilePool.instance
+	if pool != null and is_instance_valid(pool):
+		var pooled = pool.take("fireball")
+		if pooled != null:
+			pooled.configure(angle, dmg, spd, radius, spawn_position)
+			return
+	var ball = FireballScene.instantiate()
+	ball.configure(angle, dmg, spd, radius, spawn_position)
+	get_tree().current_scene.call_deferred("add_child", ball)
 
 ## Тик ледяной ауры: замедление и урон всем врагам в радиусе.
 func frost_tick() -> void:

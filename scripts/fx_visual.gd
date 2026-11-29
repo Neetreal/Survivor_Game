@@ -30,14 +30,20 @@ static func add_glow(parent: Node2D, color: Color, size: float, alpha: float = 0
 		return null
 	var glow := Sprite2D.new()
 	glow.texture = load(path)
-	glow.modulate = Color(color.r, color.g, color.b, alpha)
-	glow.scale = Vector2.ONE * (size / 128.0)
 	glow.z_index = -2
 	var material := CanvasItemMaterial.new()
 	material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	glow.material = material
 	parent.add_child(glow)
+	tint_glow(glow, color, size, alpha)
 	return glow
+
+## Перекрасить и растянуть готовое свечение: снаряд из пула приходит с новым цветом.
+static func tint_glow(glow: Sprite2D, color: Color, size: float, alpha: float = 0.55) -> void:
+	if glow == null:
+		return
+	glow.modulate = Color(color.r, color.g, color.b, alpha)
+	glow.scale = Vector2.ONE * (size / 128.0)
 
 ## След за родителем. Возвращает линию, если её удалось создать.
 static func add_trail(parent: Node2D, color: Color, width: float = 6.0, life: float = 0.22) -> TrailLine:

@@ -1,5 +1,10 @@
 extends Area2D
 ## Магический снаряд: летит прямо, бьёт врагов.
+##
+## Живёт в пуле (`scripts/projectile_pool.gd`): `configure()` задаёт выстрел и сразу
+## включает снаряд (если его взяли из пула), `release()` возвращает в пул.
+## `_ready()` выполняется один раз за всю жизнь объекта — здесь только одноразовая
+## настройка: подключение сигнала, свечение и след.
 
 var direction: Vector2 = Vector2.RIGHT
 var damage: int = 10
@@ -22,9 +27,20 @@ const RETARGET_RADIUS: float = 260.0
 ## у вражеских «плевков» остаётся прежний магический шар.
 var sprite_name: String = "fx_bolt"
 var effect_color: Color = Color(0.5, 0.8, 1.0)
+## Пул, из которого взят снаряд (null — создан напрямую), и вид снаряда в пуле.
+var pool = null
+var pool_kind: String = "bolt"
+## Выстрел применён: снаряд летит. Выключенный снаряд в пуле не двигается и не бьёт.
+var in_use: bool = false
+## configure() вызвали до попадания в дерево — включимся в _ready().
+var pending_activate: bool = false
+## Первый кадр после включения: список пересечений ещё от прошлого полёта.
+var skip_overlap_frame: bool = false
 
 @onready var visual: Polygon2D = $Visual
 @onready var body: Sprite2D = $Body
+var glow: Sprite2D = null
+var trail: TrailLine = null
 
 func configure(angle: float, dmg: int, spd: float, pierce_count: int, spawn_position: Vector2,
 		range_limit: float = 420.0, ricochet_count: int = 0, homing: float = 0.0,
@@ -41,18 +57,65 @@ func configure(angle: float, dmg: int, spd: float, pierce_count: int, spawn_posi
 	effect_color = visual_color
 	if spd > 0.0:
 		life = range_limit / spd
+	pending_activate = true
+	# Снаряд из пула уже в дереве — выстрел применяется сразу.
+	# Новый экземпляр включится в _ready(), когда его добавят в сцену.
+	if is_inside_tree():
+		activate()
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	area_entered.connect(_on_area_entered)
+	# Свечение и след создаются один раз; при каждом выстреле они перекрашиваются.
+	glow = FxVisual.add_glow(self, effect_color, 34.0, 0.5)
+	trail = FxVisual.add_trail(self, effect_color.lightened(0.15), 7.0, 0.2)
+	if pending_activate:
+		activate()
+	else:
+		deactivate()
+
+## Включить снаряд: показать, включить физику и детект, обнулить прошлый полёт.
+func activate() -> void:
+	pending_activate = false
+	in_use = true
+	hit_enemies.clear()
+	traveled = 0.0
+	skip_overlap_frame = true
+	# Поверх врагов (у них z_index 0): снаряд не должен прятаться за спрайтом.
+	z_index = 2
 	global_position = pending_position
 	rotation = direction.angle()
-	area_entered.connect(_on_area_entered)
-	# Спрайт + свечение + след: снаряд читается как «магия», а не как ромбик.
+	# Спрайт мог быть другим в прошлом полёте (стрела лучника и магический болт).
+	visual.visible = true
+	body.visible = false
 	FxVisual.use_sprite(body, visual, sprite_name)
-	FxVisual.add_glow(self, effect_color, 34.0, 0.5)
-	FxVisual.add_trail(self, effect_color.lightened(0.15), 7.0, 0.2)
+	FxVisual.tint_glow(glow, effect_color, 34.0, 0.5)
+	if trail != null:
+		trail.setup(self, effect_color.lightened(0.15), 7.0, 0.2)
+		trail.set_process(true)
+	visible = true
+	set_physics_process(true)
+	# monitoring меняется отложенно: вызов может прийти из физического колбэка.
+	set_deferred("monitoring", true)
 	# Вспышка у руки стрелка: снаряд «выходит» с эффектом, а не появляется из ничего.
 	FX.burst(global_position, effect_color.lightened(0.2), 4, 70.0)
+
+## Спрятать снаряд: он ждёт в пуле следующего выстрела.
+func deactivate() -> void:
+	in_use = false
+	visible = false
+	set_physics_process(false)
+	set_deferred("monitoring", false)
+	if trail != null:
+		trail.set_process(false)
+		trail.reset()
+
+## Вернуть снаряд в пул (или удалить, если пула нет — например, при прямом создании).
+func release() -> void:
+	if pool != null and is_instance_valid(pool):
+		pool.release(self)
+	else:
+		queue_free()
 
 ## Ближайший живой враг, в которого снаряд ещё не попадал.
 func _find_next_target(from_position: Vector2) -> Node2D:
@@ -86,6 +149,8 @@ func _apply_homing(delta: float) -> void:
 	rotation = direction.angle()
 
 func _physics_process(delta: float) -> void:
+	if not in_use:
+		return
 	_apply_homing(delta)
 	var step: float = speed * delta
 	global_position += direction * step
@@ -93,20 +158,27 @@ func _physics_process(delta: float) -> void:
 	life -= delta
 	# Лимит дальности: снаряд не летит через всю карту.
 	if traveled >= max_range or life <= 0.0:
-		queue_free()
+		release()
 		return
 	if absf(global_position.x) > 1650.0 or absf(global_position.y) > 1650.0:
-		queue_free()
+		release()
+		return
+	# Сразу после включения список пересечений ещё описывает прошлый полёт
+	# (обновляется шагом физики), поэтому один кадр ручную проверку пропускаем.
+	if skip_overlap_frame:
+		skip_overlap_frame = false
 		return
 	# Страховка: проверяем пересечения вручную каждый кадр.
 	# Сигнал area_entered может пропустить попадание, когда несколько
 	# снарядов стартуют рядом и прилетают в врага одновременно.
 	for area in get_overlapping_areas():
 		_on_area_entered(area)
-		if is_queued_for_deletion():
+		if not in_use:
 			break
 
 func _on_area_entered(area) -> void:
+	if not in_use:
+		return
 	if not area.is_in_group("enemies"):
 		return
 	if hit_enemies.has(area):
@@ -131,4 +203,4 @@ func _on_area_entered(area) -> void:
 			return
 	pierce -= 1
 	if pierce <= 0:
-		queue_free()
+		release()

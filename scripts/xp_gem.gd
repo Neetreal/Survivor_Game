@@ -52,6 +52,8 @@ func activate(value: int, spawn_position: Vector2) -> void:
 	if player == null:
 		player = get_tree().get_first_node_in_group("player")
 	global_position = spawn_position
+	# Кристаллы — ранние дети Main (пул): без явного z_index кучка пряталась бы за врагами.
+	z_index = 1
 	scale = Vector2.ONE
 	apply_tier_visuals()
 	visible = true

@@ -27,15 +27,31 @@ func setup(target: Node2D, color: Color, width: float = 6.0, life: float = 0.22)
 	begin_cap_mode = Line2D.LINE_CAP_ROUND
 	end_cap_mode = Line2D.LINE_CAP_ROUND
 	# Аддитивное смешивание: след светится, а не выглядит серой полосой поверх фона.
-	var material := CanvasItemMaterial.new()
-	material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	self.material = material
-	var gradient := Gradient.new()
-	# Свежий конец яркий, хвост растворяется.
+	# Материал тоже создаётся один раз: setup() вызывается на каждый выстрел из пула.
+	if self.material == null:
+		var material := CanvasItemMaterial.new()
+		material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		self.material = material
+	# Градиент создаётся один раз: снаряд из пула лишь перекрашивает его (retint).
+	if gradient == null:
+		gradient = Gradient.new()
+		gradient.add_point(0.5, Color.WHITE) # Три точки: 0, 0.5, 1
+	retint(color)
+	reset()
+
+## Перекрасить существующий градиент, не создавая новый объект.
+## Свежий конец яркий, середина тусклее, хвост растворяется.
+func retint(color: Color) -> void:
+	if gradient == null:
+		return
 	gradient.set_color(0, Color(color.r, color.g, color.b, 0.85 * color.a))
-	gradient.set_color(1, Color(color.r, color.g, color.b, 0.0))
-	gradient.add_point(0.5, Color(color.r, color.g, color.b, 0.35 * color.a))
-	self.gradient = gradient
+	gradient.set_color(1, Color(color.r, color.g, color.b, 0.35 * color.a))
+	gradient.set_color(2, Color(color.r, color.g, color.b, 0.0))
+
+## Забыть прошлый полёт: иначе новый след начнётся линией от старого места.
+func reset() -> void:
+	_points.clear()
+	points = PackedVector2Array()
 
 func _process(delta: float) -> void:
 	if follow == null or not is_instance_valid(follow):

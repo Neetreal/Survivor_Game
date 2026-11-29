@@ -378,9 +378,19 @@ func boss_movement(delta: float, dir: Vector2, separation: Vector2, effective_sp
 func fire_radial_burst(count: int = 12) -> void:
 	for i in range(count):
 		var angle: float = TAU * float(i) / float(count)
-		var proj = EnemyProjectileScene.instantiate()
-		proj.configure(angle, maxi(1, int(round(12.0 * pending_damage_multiplier))), 260.0, global_position)
-		get_tree().current_scene.call_deferred("add_child", proj)
+		spawn_enemy_shot(angle, maxi(1, int(round(12.0 * pending_damage_multiplier))), 260.0)
+
+## Выстрел врага: сначала пул снарядов, иначе обычное создание сцены.
+func spawn_enemy_shot(angle: float, dmg: int, spd: float) -> void:
+	var pool = ProjectilePool.instance
+	if pool != null and is_instance_valid(pool):
+		var pooled = pool.take("enemy")
+		if pooled != null:
+			pooled.configure(angle, dmg, spd, global_position)
+			return
+	var shot = EnemyProjectileScene.instantiate()
+	shot.configure(angle, dmg, spd, global_position)
+	get_tree().current_scene.call_deferred("add_child", shot)
 
 func find_nearest_gem(max_distance: float):
 	var best = null
@@ -564,11 +574,9 @@ func mini_boss_special(delta: float) -> void:
 			special_timer = 2.4
 			if dist < 520.0:
 				var aim: Vector2 = (player.global_position - global_position).normalized()
+				var proj_damage: int = maxi(1, int(round(9.0 * pending_damage_multiplier)))
 				for off in [-0.16, 0.0, 0.16]:
-					var proj = EnemyProjectileScene.instantiate()
-					var proj_damage: int = maxi(1, int(round(9.0 * pending_damage_multiplier)))
-					proj.configure(aim.rotated(float(off)).angle(), proj_damage, 320.0, global_position)
-					get_tree().current_scene.call_deferred("add_child", proj)
+					spawn_enemy_shot(aim.rotated(float(off)).angle(), proj_damage, 320.0)
 		"blink":
 			# Король мышей телепортируется к игроку рывками.
 			special_timer = 3.5
@@ -594,9 +602,7 @@ func summon_minions() -> void:
 		game.call("spawn_enemy_at", "slime", pos)
 
 func shoot_at_player(dir: Vector2) -> void:
-	var proj = EnemyProjectileScene.instantiate()
-	proj.configure(dir.angle(), maxi(1, int(round(10.0 * pending_damage_multiplier))), 300.0, global_position)
-	get_tree().current_scene.call_deferred("add_child", proj)
+	spawn_enemy_shot(dir.angle(), maxi(1, int(round(10.0 * pending_damage_multiplier))), 300.0)
 
 ## Спрайт по типу врага. Нет файла (мини-боссы, новые типы) — остаётся цветной кружок.
 func apply_body_sprite() -> void:

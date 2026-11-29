@@ -14,6 +14,8 @@ var victory_shown: bool = false
 var shatter_active: bool = false
 ## Пул кристаллов опыта: объекты переиспользуются вместо instantiate/queue_free.
 var gem_pool: GemPool = null
+## Пул снарядов: стрелы, огненные шары и вражеские плевки.
+var projectile_pool: ProjectilePool = null
 
 # ── Узлы сцены: игрок, интерфейс и три модуля забега.
 @onready var player = $Player
@@ -37,6 +39,10 @@ func _ready() -> void:
 	gem_pool = GemPool.new()
 	gem_pool.name = "GemPool"
 	add_child(gem_pool)
+	# Пул снарядов: выстрелы заклинаний, плевки и залпы босса тоже идут из готовых объектов.
+	projectile_pool = ProjectilePool.new()
+	projectile_pool.name = "ProjectilePool"
+	add_child(projectile_pool)
 	AudioManager.play_music("battle")
 	Records.start_run() # профиль: счётчик забегов и героев
 	RunStats.reset() # экран результатов: урон по источникам и золото за забег
