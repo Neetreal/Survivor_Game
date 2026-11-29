@@ -18,6 +18,8 @@ var cached_kills: int = 0
 var announce_tween: Tween = null
 var fps_timer: float = 0.0
 var fps_frames: int = 0
+## Кнопка паузы для сенсорных устройств (на ПК её нет).
+var touch_pause: Button = null
 
 ## Что выбирает игрок прямо сейчас — эти флаги читает main.gd, живут они в окне прокачки.
 var choosing_spell: bool:
@@ -59,6 +61,7 @@ func _ready() -> void:
 	pause_window.hud = self
 	# Пауза при потере фокуса окна: забег не идёт, пока игрок переключился.
 	get_window().focus_exited.connect(_on_window_focus_lost)
+	_setup_touch_pause()
 	var player = get_tree().get_first_node_in_group("player")
 	if player != null:
 		player.connect("hp_changed", _on_hp_changed)
@@ -167,6 +170,28 @@ func show_victory(elapsed: float, kills: int, level: int) -> void:
 
 func hide_victory() -> void:
 	results_window.hide()
+
+# ── Сенсорные устройства: Esc и Start там нет, поэтому пауза — кнопкой в углу.
+## Кнопка стоит ниже всех слоёв HUD, чтобы окна паузы и прокачки её перекрывали.
+func _setup_touch_pause() -> void:
+	if not TouchStick.is_touch_device():
+		return
+	touch_pause = Button.new()
+	touch_pause.text = "❚❚"
+	touch_pause.focus_mode = Control.FOCUS_NONE
+	touch_pause.add_theme_font_size_override("font_size", UIScale.font(18))
+	touch_pause.anchor_left = 1.0
+	touch_pause.anchor_right = 1.0
+	touch_pause.anchor_top = 1.0
+	touch_pause.anchor_bottom = 1.0
+	touch_pause.offset_left = -84.0
+	touch_pause.offset_right = -20.0
+	touch_pause.offset_top = -84.0
+	touch_pause.offset_bottom = -20.0
+	touch_pause.pressed.connect(toggle_pause)
+	add_child(touch_pause)
+	# Рисуем под остальным интерфейсом: окна HUD должны быть сверху.
+	move_child(touch_pause, 0)
 
 # ── Потеря фокуса окна: ставим паузу, чтобы забег не шёл «за спиной».
 ## Не трогаем, если уже пауза или открыт выбор/экран результатов.

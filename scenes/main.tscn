@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://scripts/run/spawner.gd" id="14_spawner"]
 [ext_resource type="Script" path="res://scripts/run/arena.gd" id="15_arena"]
 [ext_resource type="Script" path="res://scripts/run/flow.gd" id="16_flow"]
+[ext_resource type="Script" path="res://scripts/touch_stick.gd" id="17_touchstick"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_h"]
 size = Vector2(3232, 24)
@@ -87,6 +88,14 @@ position = Vector2(0, 0)
 [node name="HUD" type="CanvasLayer" parent="."]
 process_mode = 3
 script = ExtResource("3_hud")
+
+[node name="TouchStick" type="Control" parent="HUD"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("17_touchstick")
 
 [node name="XPBar" type="ProgressBar" parent="HUD"]
 anchor_right = 1.0

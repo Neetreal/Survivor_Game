@@ -114,6 +114,10 @@ var evolution_names: Dictionary = WeaponData.evolution_names()
 # ── Таймер вспышки урона (таймеры оружия живут в player_weapons.gd).
 var flash_timer: float = 0.0
 
+# ── Экранный джойстик: узел из HUD, есть только на сенсорных устройствах.
+var touch_stick: TouchStick = null
+var touch_stick_checked: bool = false
+
 # ── Узлы сцены: спрайт (или фолбэк-кружок), орбита клинков, аура льда.
 @onready var visual: Polygon2D = $Visual
 @onready var body: Sprite2D = $Body
@@ -288,9 +292,22 @@ func get_input_vector() -> Vector2:
 	# Движение через действия ввода: WASD, стрелки, левый стик и крестовина геймпада.
 	# Стик даёт аналоговый ввод — можно идти вполсилы.
 	var v: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	# Экранный джойстик (только на сенсорных устройствах) складывается с клавиатурой;
+	# сумма ограничена единицей, чтобы одновременный ввод не давал двойной скорости.
+	v = (v + touch_stick_vector()).limit_length(1.0)
 	if v.length() < 0.08:
 		return Vector2.ZERO
 	return v.limit_length(1.0)
+
+## Вектор экранного джойстика: (0, 0), если устройства с тачскрином нет.
+func touch_stick_vector() -> Vector2:
+	if not touch_stick_checked:
+		# Ищем один раз, на первом кадре физики — к этому моменту HUD уже собран.
+		touch_stick_checked = true
+		touch_stick = get_tree().get_first_node_in_group("touch_stick") as TouchStick
+	if touch_stick == null or not touch_stick.visible:
+		return Vector2.ZERO
+	return touch_stick.value
 
 # ── Авто-наведение: ближайший враг в радиусе, не занятый другими снарядами.
 func find_nearest_enemy(exclude: Array = [], max_distance: float = 0.0):
