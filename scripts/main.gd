@@ -12,6 +12,8 @@ var game_over: bool = false
 var victory_shown: bool = false
 ## Защита от рекурсии: замороженный враг разбивается один раз за кадр.
 var shatter_active: bool = false
+## Пул кристаллов опыта: объекты переиспользуются вместо instantiate/queue_free.
+var gem_pool: GemPool = null
 
 # ── Узлы сцены: игрок, интерфейс и три модуля забега.
 @onready var player = $Player
@@ -31,6 +33,10 @@ func _ready() -> void:
 	# Лимит врагов и таймеры — под выбранную сложность.
 	spawner.apply_difficulty()
 	Enemies.clear() # реестр врагов: начинаем забег с чистого листа
+	# Пул кристаллов опыта: готовим объекты заранее, чтобы взрывы врагов не фризили.
+	gem_pool = GemPool.new()
+	gem_pool.name = "GemPool"
+	add_child(gem_pool)
 	AudioManager.play_music("battle")
 	Records.start_run() # профиль: счётчик забегов и героев
 	RunStats.reset() # экран результатов: урон по источникам и золото за забег

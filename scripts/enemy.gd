@@ -394,7 +394,10 @@ func eat_gem(gem) -> void:
 	if gem == null or not is_instance_valid(gem):
 		return
 	var value: int = int(gem.get("gem_value"))
-	gem.queue_free()
+	if gem.has_method("release"):
+		gem.call("release")
+	else:
+		gem.queue_free()
 	eaten_gems += 1
 	# Опыт за убийство растёт всегда — это награда за риск.
 	xp_value = mini(xp_value + maxi(1, value), EATER_MAX_XP)
@@ -709,9 +712,13 @@ func die() -> void:
 	var game = get_tree().get_first_node_in_group("game")
 	if game != null and game.has_method("on_enemy_killed"):
 		game.call("on_enemy_killed", self)
-	var gem = GemScene.instantiate()
-	gem.configure(xp_value, global_position)
-	get_tree().current_scene.call_deferred("add_child", gem)
+	# Кристалл берём из пула: объект переиспользуется, без instantiate/queue_free на каждого врага.
+	if GemPool.instance != null and is_instance_valid(GemPool.instance):
+		GemPool.instance.spawn(xp_value, global_position)
+	else:
+		var gem = GemScene.instantiate()
+		gem.configure(xp_value, global_position)
+		get_tree().current_scene.call_deferred("add_child", gem)
 	# Элитный босс дополнительно дропает сундук с бесплатным улучшением.
 	if enemy_type == "elite" or enemy_type == "boss" or is_mini_boss:
 		var chest = ChestScene.instantiate()
