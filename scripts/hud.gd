@@ -177,7 +177,10 @@ func _setup_touch_pause() -> void:
 	if not TouchStick.is_touch_device():
 		return
 	touch_pause = Button.new()
-	touch_pause.text = "❚❚"
+	# Две латинские «I» вместо глифа ⏸: он есть не в каждом шрифте, а «II» — всегда.
+	touch_pause.text = "II"
+	# Тема берётся у окна паузы: HUD — CanvasLayer, а тема в проекте задаётся Control'ам.
+	touch_pause.theme = pause_window.theme
 	touch_pause.focus_mode = Control.FOCUS_NONE
 	touch_pause.add_theme_font_size_override("font_size", UIScale.font(18))
 	touch_pause.anchor_left = 1.0
