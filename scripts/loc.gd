@@ -418,6 +418,7 @@ const EN: Dictionary = {
 	"Вверх": "Up",
 	"Вниз": "Down",
 	"Нажми клавишу…": "Press a key…",
+	"Анонс волны — скрыть пробелом, Enter или кликом": "Wave banner — dismiss with Space, Enter or a click",
 	"Сбросить все клавиши": "Reset all keys",
 	"Нажми на клавишу справа и нажми нужную. Backspace — умолчание, Esc — отмена": "Click a key on the right, then press the new one. Backspace — default, Esc — cancel",
 	"Движение — WASD / стрелки / стик": "Move — WASD / arrows / stick",

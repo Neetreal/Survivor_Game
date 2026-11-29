@@ -175,12 +175,18 @@ func _on_window_focus_lost() -> void:
 		return
 	open_pause()
 
-# ── Ввод: Esc, P и Start открывают и закрывают паузу.
+# ── Ввод: Esc, P и Start открывают и закрывают паузу; анонс волны можно смахнуть.
 func _input(event: InputEvent) -> void:
 	# Действие "pause": Esc, P и кнопка Start на геймпаде.
 	if event.is_action_pressed("pause"):
 		toggle_pause()
 		get_viewport().set_input_as_handled()
+		return
+	# Анонс волны («ВОЛНА: СТАЯ!» и т.п.) закрывается пробелом, Enter, A на
+	# геймпаде или кликом/тапом по экрану. Событие не съедаем: под анонсом
+	# может быть кнопка выбора улучшения, и она должна сработать как обычно.
+	if event.is_action_pressed("ui_accept") or _is_pointer_press(event):
+		dismiss_announcement()
 
 # ── Пауза: не открывается поверх прокачки и экрана результатов.
 func toggle_pause() -> void:
@@ -232,6 +238,25 @@ func announce(text: String, color: Color = Color(1.0, 1.0, 1.0), font_size: int 
 	announce_tween.tween_interval(1.4)
 	announce_tween.tween_property(wave_label, "modulate:a", 0.0, 0.7)
 	announce_tween.tween_callback(_hide_wave_label)
+
+## Скрыть анонс досрочно — быстрым затуханием, без ожидания паузы в 1.4 с.
+func dismiss_announcement() -> void:
+	if not wave_label.visible:
+		return
+	if announce_tween != null and announce_tween.is_valid():
+		announce_tween.kill()
+	announce_tween = create_tween()
+	announce_tween.tween_property(wave_label, "modulate:a", 0.0, 0.12)
+	announce_tween.tween_callback(_hide_wave_label)
+
+## Клик мышью или тап по экрану (мобильные сборки) — тоже «пропустить».
+func _is_pointer_press(event: InputEvent) -> bool:
+	if event is InputEventMouseButton:
+		var mouse: InputEventMouseButton = event
+		return mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT
+	if event is InputEventScreenTouch:
+		return (event as InputEventScreenTouch).pressed
+	return false
 
 func _hide_wave_label() -> void:
 	wave_label.visible = false

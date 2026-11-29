@@ -27,6 +27,7 @@ func show_report(elapsed: float, kills: int) -> void:
 		Loc.t("Движение — WASD / стрелки / стик"),
 		Loc.t("Пауза — Esc / P / Start"),
 		Loc.t("Выбор — стрелки / крестовина, подтвердить — Enter / A, назад — Esc / B"),
+		Loc.t("Анонс волны — скрыть пробелом, Enter или кликом"),
 	]))
 	# Полный список только того, что реально есть у игрока.
 	if player != null and player.has_method("build_report"):
