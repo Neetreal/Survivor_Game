@@ -7,6 +7,7 @@ extends Control
 @onready var shop_button: Button = $Center/VBox/ShopButton
 @onready var profile_button: Button = $Center/VBox/ProfileButton
 @onready var settings_button: Button = $Center/VBox/SettingsButton
+@onready var controls_button: Button = $Center/VBox/ControlsButton
 @onready var quit_button: Button = $Center/VBox/QuitButton
 @onready var best_label: Label = $Center/VBox/BestLabel
 @onready var menu_center: CenterContainer = $Center
@@ -19,6 +20,7 @@ extends Control
 @onready var profile_panel: MenuProfile = $ProfilePanel
 @onready var achievements_panel: MenuAchievements = $AchievementsPanel
 @onready var settings_panel: MenuSettings = $SettingsPanel
+@onready var controls_panel: MenuControls = $ControlsPanel
 @onready var confirm_panel: MenuConfirm = $ConfirmPanel
 
 ## Все окна меню. Видимым может быть только одно, иначе нижнее просвечивало бы.
@@ -26,14 +28,17 @@ var all_panels: Array[MenuPanel] = []
 
 # ── Старт меню: подписка на кнопки, перевод, настройки, музыка, фокус для геймпада.
 func _ready() -> void:
+	# Раскладка клавиш из профиля — до первого забега, пока никто не читает ввод.
+	KeyBinds.apply()
 	play_button.pressed.connect(_on_play_pressed)
 	records_button.pressed.connect(_on_records_pressed)
 	shop_button.pressed.connect(_on_shop_pressed)
 	profile_button.pressed.connect(_on_profile_pressed)
 	settings_button.pressed.connect(_on_settings_pressed)
+	controls_button.pressed.connect(_on_controls_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 	# Окна получают ссылку на диспетчер и ждут первого открытия скрытыми.
-	all_panels = [records_panel, play_panel, shop_panel, profile_panel, achievements_panel, settings_panel, confirm_panel]
+	all_panels = [records_panel, play_panel, shop_panel, profile_panel, achievements_panel, settings_panel, controls_panel, confirm_panel]
 	for panel in all_panels:
 		panel.menu = self
 		panel.visible = false
@@ -113,6 +118,10 @@ func _on_profile_pressed() -> void:
 func _on_settings_pressed() -> void:
 	AudioManager.play("click", -8.0)
 	show_panel(settings_panel)
+
+func _on_controls_pressed() -> void:
+	AudioManager.play("click", -8.0)
+	show_panel(controls_panel)
 
 func _on_quit_pressed() -> void:
 	AudioManager.play("click", -8.0)

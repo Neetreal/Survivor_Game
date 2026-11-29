@@ -97,6 +97,7 @@ var settings_fps: bool = false # Показывать счётчик кадро�
 var settings_damage_numbers: bool = true # Цифры урона в бою
 var settings_flashes: bool = true # Вспышки экрана (тряска настраивается отдельно)
 var settings_colorblind: bool = false # Палитра для дальтоников (см. scripts/palette.gd)
+var keybinds: Dictionary = {} # Переназначенные клавиши: действие -> physical_keycode
 var settings_shake: int = 0 # 0 обычная, 1 слабая, 2 выключена
 var settings_ui_scale: int = 1 # 0 мелкий (90%), 1 обычный (100%), 2 крупный (120%)
 var settings_language: String = "ru" # ru / en
@@ -190,6 +191,12 @@ func load_records() -> void:
 	settings_damage_numbers = bool(cfg.get_value("settings", "damage_numbers", true))
 	settings_flashes = bool(cfg.get_value("settings", "flashes", true))
 	settings_colorblind = bool(cfg.get_value("settings", "colorblind", false))
+	# Переназначенные клавиши: только отличия от умолчаний из project.godot.
+	keybinds = {}
+	var saved_binds = cfg.get_value("input", "binds", {})
+	if saved_binds is Dictionary:
+		for action in saved_binds:
+			keybinds[str(action)] = int(saved_binds[action])
 	gold = int(cfg.get_value("meta", "gold", 0))
 	achievements = cfg.get_value("achievements", "unlocked", {})
 	var saved_profile = cfg.get_value("profile", "data", {})
@@ -244,6 +251,7 @@ func save_run(run_time: float, run_kills: int, run_level: int) -> bool:
 	cfg.set_value("settings", "damage_numbers", settings_damage_numbers)
 	cfg.set_value("settings", "flashes", settings_flashes)
 	cfg.set_value("settings", "colorblind", settings_colorblind)
+	cfg.set_value("input", "binds", keybinds)
 	cfg.set_value("meta", "gold", gold)
 	cfg.set_value("meta", "upgrades", meta_upgrades)
 	_apply_profile_sections(cfg)
@@ -380,6 +388,7 @@ func save_settings() -> void:
 	cfg.set_value("settings", "damage_numbers", settings_damage_numbers)
 	cfg.set_value("settings", "flashes", settings_flashes)
 	cfg.set_value("settings", "colorblind", settings_colorblind)
+	cfg.set_value("input", "binds", keybinds)
 	cfg.save(SAVE_PATH)
 
 func get_difficulty() -> Dictionary:
@@ -499,6 +508,19 @@ func set_flashes(enabled: bool) -> void:
 ## цветовым семьям (подробности — в scripts/palette.gd).
 func set_colorblind(enabled: bool) -> void:
 	settings_colorblind = enabled
+	save_settings()
+
+## Переназначение клавиш (см. scripts/binds.gd): храним только отличия от умолчаний.
+func set_keybind(action: String, physical_keycode: int) -> void:
+	keybinds[action] = physical_keycode
+	save_settings()
+
+func clear_keybind(action: String) -> void:
+	keybinds.erase(action)
+	save_settings()
+
+func clear_keybinds() -> void:
+	keybinds = {}
 	save_settings()
 
 func set_fps_counter(enabled: bool) -> void:
