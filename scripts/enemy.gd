@@ -17,11 +17,13 @@ const HEAL_CAP_PER_MINUTE: float = 0.06 # +6% HP за каждую минуту 
 const HEAL_CAP_MAX: float = 0.6 # Но не больше 60% HP
 
 ## Рост пожирателя кристаллов ограничен, чтобы он не перерастал босса.
+## Кристаллы он не переплавляет в свой опыт, а складывает в брюхо и вываливает
+## при смерти (см. drop_stash), поэтому «опыта за пожирателя» здесь больше нет.
 const BOSS_SCALE: float = 3.2 # Размер главного босса
 const EATER_MAX_SCALE_RATIO: float = 0.7 # Пожиратель не больше 70% босса (2.24 при боссе 3.2)
 const EATER_MAX_GROWTH: int = 50 # После 50 кристаллов рост параметров прекращается
 const EATER_MAX_HP: int = 300 # Потолок здоровья раскормленного пожирателя
-const EATER_MAX_XP: int = 60 # Потолок опыта за «раскормленного» пожирателя
+const EATER_STASH_CAP: int = 50 # Сколько кристаллов влезает в брюхо (столько же, сколько для роста)
 const DamageNumberScene: PackedScene = preload("res://scenes/damage_number.tscn")
 
 var enemy_type: String = "slime"
@@ -67,6 +69,8 @@ var healed_taken: int = 0
 var gem_scan_timer: float = 0.0
 var eat_target = null
 var eaten_gems: int = 0
+# Ценность каждого съеденного кристалла: при смерти они выпадут обратно с теми же значениями.
+var eaten_stash: Array[int] = []
 
 var pending_type: String = "slime"
 var pending_hp_multiplier: float = 1.0
@@ -282,7 +286,8 @@ func _physics_process(delta: float) -> void:
 	if to_player.length() > 1.0:
 		dir = to_player.normalized()
 	# Пожиратель кристаллов охотится за опытом, а не за игроком (только в пределах экрана).
-	if enemy_type == "gem_eater" and on_screen:
+	# Набив брюхо под завязку, он снова идёт на игрока — иначе топтался бы над кучей впустую.
+	if enemy_type == "gem_eater" and on_screen and eaten_stash.size() < EATER_STASH_CAP:
 		gem_scan_timer -= delta
 		if gem_scan_timer <= 0.0:
 			gem_scan_timer = 0.3
@@ -390,18 +395,23 @@ func find_nearest_gem(max_distance: float):
 	return best
 
 func eat_gem(gem) -> void:
-	# Пожиратель растёт и становится злее с каждым съеденным кристаллом.
+	# Пожиратель не переплавляет опыт в свой: он складывает кристалл в брюхо и вываливает
+	# всё съеденное при смерти (drop_stash). Суммарный опыт на карте не меняется.
 	if gem == null or not is_instance_valid(gem):
+		return
+	# Между сканом и подходом кристалл мог собрать игрок или проглотить другой пожиратель.
+	if not gem.is_in_group("gems"):
+		return
+	if eaten_stash.size() >= EATER_STASH_CAP:
 		return
 	var value: int = int(gem.get("gem_value"))
 	if gem.has_method("release"):
 		gem.call("release")
 	else:
 		gem.queue_free()
+	eaten_stash.append(value)
 	eaten_gems += 1
-	# Опыт за убийство растёт всегда — это награда за риск.
-	xp_value = mini(xp_value + maxi(1, value), EATER_MAX_XP)
-	# А вот размер и сила — только до предела: перерасти босса он не может.
+	# Размер и сила — только до предела: перерасти босса он не может.
 	if eaten_gems <= EATER_MAX_GROWTH:
 		var max_scale: float = BOSS_SCALE * EATER_MAX_SCALE_RATIO
 		max_hp = mini(max_hp + 6 + value, EATER_MAX_HP)
@@ -411,6 +421,42 @@ func eat_gem(gem) -> void:
 		lerp_tint(Color(1.0, 0.85, 0.3), 0.15)
 	AudioManager.play("gem", -16.0, 0.7)
 	FX.burst(global_position, Color(0.9, 0.8, 0.35), 6, 70.0)
+
+## Выронить всё, что пожиратель накопил. Кристаллы раскладываются кольцами вокруг
+## места смерти: кучка читается, а пул не получает полсотни объектов в одну точку.
+func drop_stash() -> void:
+	if eaten_stash.is_empty():
+		return
+	var values: Array = eaten_stash.duplicate()
+	eaten_stash.clear()
+	var pool = GemPool.instance
+	if not is_instance_valid(pool):
+		pool = null
+	var last = null
+	for i in range(values.size()):
+		# По 12 штук в кольцо: следующая дюжина ложится кольцом чуть шире.
+		var ring: int = int(floor(float(i) / 12.0))
+		var angle: float = TAU * float(i % 12) / 12.0 + randf_range(-0.12, 0.12)
+		var radius: float = 24.0 + 9.0 * float(ring) + randf_range(0.0, 6.0)
+		var drop_position: Vector2 = global_position + Vector2(cos(angle), sin(angle)) * radius
+		var gem = null
+		if pool != null:
+			gem = pool.spawn(values[i], drop_position)
+		else:
+			gem = GemScene.instantiate()
+			gem.configure(values[i], drop_position)
+			get_tree().current_scene.call_deferred("add_child", gem)
+		if gem == null:
+			# Потолок пула (400 кристаллов на карте): новых объектов не создаём, а ценность
+			# доливаем в уже лежащий кристалл — опыт не пропадает.
+			var target = last
+			if target == null or not is_instance_valid(target):
+				target = find_nearest_gem(4000.0)
+			if target != null and is_instance_valid(target):
+				target.call("add_value", values[i])
+				last = target
+			continue
+		last = gem
 
 ## Потолок лечения для этого врага: растёт со временем забега.
 func heal_cap() -> int:
@@ -719,6 +765,9 @@ func die() -> void:
 		var gem = GemScene.instantiate()
 		gem.configure(xp_value, global_position)
 		get_tree().current_scene.call_deferred("add_child", gem)
+	# Пожиратель вываливает брюхо: суммарный опыт тот же, но теперь его надо собрать.
+	if enemy_type == "gem_eater":
+		drop_stash()
 	# Элитный босс дополнительно дропает сундук с бесплатным улучшением.
 	if enemy_type == "elite" or enemy_type == "boss" or is_mini_boss:
 		var chest = ChestScene.instantiate()

@@ -76,6 +76,14 @@ func release() -> void:
 	else:
 		queue_free()
 
+## Прибавить к ценности: слияние двух кристаллов и разлив накопленного опыта
+## (если пул упёрся в потолок, ценность доливается в уже выпавший кристалл).
+func add_value(extra: int) -> void:
+	if extra <= 0:
+		return
+	gem_value += extra
+	apply_tier_visuals()
+
 func apply_tier_visuals() -> void:
 	# Тир задаётся размером и цветом; цвета берутся из Palette — с включённой
 	# палитрой для дальтоников они уходят в бело-синюю гамму.
@@ -120,8 +128,7 @@ func try_merge() -> void:
 		if global_position.distance_squared_to(other.global_position) <= MERGE_RADIUS * MERGE_RADIUS:
 			merging = true
 			other.set("merging", true)
-			gem_value += int(other.get("gem_value"))
-			apply_tier_visuals()
+			add_value(int(other.get("gem_value")))
 			other.call("release")
 			return
 
