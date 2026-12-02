@@ -1,5 +1,11 @@
 extends Area2D
 ## Враг: преследует игрока, получает урон, дропает кристалл опыта.
+##
+## Живёт в пуле (`scripts/enemy_pool.gd`): `configure()` задаёт тип и сразу включает
+## врага (если его взяли из пула), `release()` возвращает в пул вместо `queue_free()`.
+## `_ready()` выполняется один раз за всю жизнь объекта — здесь только одноразовая
+## настройка. Всё «жизненное» состояние (HP, таймеры, щит, оттенок, кадры) сбрасывает
+## `reset_state()` при каждой активации, иначе враг пришёл бы в бой с прошлой жизнью.
 
 const GemScene: PackedScene = preload("res://scenes/xp_gem.tscn")
 const ChestScene: PackedScene = preload("res://scenes/chest.tscn")
@@ -25,6 +31,8 @@ const EATER_MAX_GROWTH: int = 50 # После 50 кристаллов рост �
 const EATER_MAX_HP: int = 300 # Потолок здоровья раскормленного пожирателя
 const EATER_STASH_CAP: int = 50 # Сколько кристаллов влезает в брюхо (столько же, сколько для роста)
 const DamageNumberScene: PackedScene = preload("res://scenes/damage_number.tscn")
+## Кеш спрайтов и кадров по типу врага: враг живёт в пуле и переиспользуется.
+static var _sprite_cache: Dictionary = {}
 
 var enemy_type: String = "slime"
 var max_hp: int = 20
@@ -72,6 +80,12 @@ var eaten_gems: int = 0
 # Ценность каждого съеденного кристалла: при смерти они выпадут обратно с теми же значениями.
 var eaten_stash: Array[int] = []
 
+## Пул, из которого взят враг (null — создан напрямую), и признак «враг в игре».
+var pool = null
+var in_use: bool = false
+## configure() вызвали до попадания в дерево — включимся в _ready().
+var pending_activate: bool = false
+
 var pending_type: String = "slime"
 var pending_hp_multiplier: float = 1.0
 var pending_damage_multiplier: float = 1.0
@@ -107,6 +121,10 @@ func configure(type: String, hp_multiplier: float, spawn_position: Vector2, dama
 	pending_damage_multiplier = damage_multiplier
 	pending_speed_multiplier = speed_multiplier
 	pending_position = spawn_position
+	pending_activate = true
+	# Враг из пула уже в дереве — сразу в бой. Новый экземпляр включится в _ready().
+	if is_inside_tree():
+		activate()
 
 func _exit_tree() -> void:
 	# Снимаем с учёта ровно там же, где Godot убирает из группы.
@@ -115,17 +133,107 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	# См. player.gd: без явного PAUSABLE враг унаследует ALWAYS от Main и не встанет на паузу.
 	process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_to_group("enemies")
-	Enemies.register(self)
+	body_entered.connect(_on_body_entered)
+	if pending_activate:
+		activate()
+	else:
+		deactivate()
+
+## Включить врага: сбросить прошлую жизнь, применить тип и войти в игру.
+func activate() -> void:
+	pending_activate = false
+	reset_state()
 	enemy_type = pending_type
 	apply_type_stats()
+	global_position = pending_position
+	if player == null:
+		player = get_tree().get_first_node_in_group("player")
+	in_use = true
+	visible = true
+	add_to_group("enemies")
+	Enemies.register(self)
 	if enemy_type == "boss":
 		add_to_group("boss")
 	elif is_mini_boss:
 		add_to_group("miniboss")
-	global_position = pending_position
-	body_entered.connect(_on_body_entered)
-	player = get_tree().get_first_node_in_group("player")
+	set_physics_process(true)
+	# monitoring/monitorable меняются отложенно: вызов может прийти из физического колбэка.
+	set_deferred("monitoring", true)
+	set_deferred("monitorable", true)
+
+## Погасить врага: он ждёт в пуле следующего спавна.
+## Из групп уходим сразу (иначе инструменты и полосы HP видели бы труп), а из реестра
+## `Enemies` — в конце кадра: ссылка на убитого ещё может быть в циклах этого кадра.
+func deactivate() -> void:
+	in_use = false
+	dead = true
+	visible = false
+	on_screen = false
+	set_physics_process(false)
+	set_deferred("monitoring", false)
+	set_deferred("monitorable", false)
+	eat_target = null
+	# Позицию не трогаем: по ней ещё считают эффекты попадания и дроп этого же кадра.
+	# Врага не видно, он вне групп и реестра, а урон по нему отсекает in_use.
+	remove_from_group("enemies")
+	remove_from_group("boss")
+	remove_from_group("miniboss")
+
+## Вернуть врага в пул (или удалить, если пула нет — например, при прямом создании).
+func release() -> void:
+	if pool != null and is_instance_valid(pool):
+		pool.release(self)
+	else:
+		queue_free()
+
+## Привести все «жизненные» поля к состоянию нового врага.
+## Список должен совпадать с объявлениями выше: забытое поле переедет в следующую жизнь.
+func reset_state() -> void:
+	dead = false
+	flash_timer = 0.0
+	tint = Color.WHITE
+	_bob_phase = 0.0
+	walk_frames = []
+	_frame_time = 0.0
+	_frame_index = 0
+	_last_position = Vector2.ZERO
+	_has_last_position = false
+	knockback_velocity = Vector2.ZERO
+	orbit_cooldown = 0.0
+	boomerang_cooldown = 0.0
+	slow_timer = 0.0
+	slow_factor = 0.5
+	shoot_timer = 1.0
+	burst_timer = 2.0
+	dash_timer = 4.0
+	summon_timer = 6.0
+	attack_state = "chase"
+	state_timer = 0.0
+	dash_dir = Vector2.ZERO
+	is_mini_boss = false
+	mini_boss_name = ""
+	special = ""
+	special_timer = 2.0
+	shield_hits = 0
+	separation_push = Vector2.ZERO
+	on_screen = true
+	lod_timer = 0.0
+	heal_timer = HEAL_INTERVAL
+	healed_taken = 0
+	gem_scan_timer = 0.0
+	eat_target = null
+	eaten_gems = 0
+	eaten_stash.clear()
+	body_color = Color(0.45, 0.85, 0.35)
+	# Вспышки, оттенки и покачивание живут на дочерних узлах — тоже к исходному виду.
+	visual.modulate = Color.WHITE
+	body.modulate = Color.WHITE
+	body.self_modulate = Color.WHITE
+	visual.scale = Vector2.ONE
+	body.scale = Vector2.ONE
+	body.position = Vector2.ZERO
+	body.rotation = 0.0
+	body.flip_h = false
 
 func apply_type_stats() -> void:
 	var base_hp: int = 20
@@ -483,7 +591,8 @@ func heal_room() -> int:
 
 ## Возвращает, сколько HP реально восстановлено.
 func heal_enemy(amount: int) -> int:
-	if hp >= max_hp:
+	# Труп в пуле лечить нечего: он ещё может попасть в чужой тик лечения этот кадр.
+	if not in_use or dead or hp >= max_hp:
 		return 0
 	var actual: int = mini(mini(amount, heal_room()), max_hp - hp)
 	if actual <= 0:
@@ -604,30 +713,41 @@ func summon_minions() -> void:
 func shoot_at_player(dir: Vector2) -> void:
 	spawn_enemy_shot(dir.angle(), maxi(1, int(round(10.0 * pending_damage_multiplier))), 300.0)
 
-## Спрайт по типу врага. Нет файла (мини-боссы, новые типы) — остаётся цветной кружок.
+## Спрайт и кадры шага по типу — загружаются один раз на тип и живут в кеше:
+## враг переиспользуется десятки раз, а текстуры всё равно одни и те же.
 func apply_body_sprite() -> void:
 	var type_id: String = enemy_type.trim_prefix("mb_")
-	var path: String = "res://art/sprites/enemy_%s.png" % type_id
-	if ResourceLoader.exists(path):
-		body.texture = load(path)
+	if not _sprite_cache.has(type_id):
+		_sprite_cache[type_id] = _load_sprite_info(type_id)
+	var info: Dictionary = _sprite_cache[type_id]
+	var texture = info.get("texture")
+	if texture != null:
+		body.texture = texture
 		body.visible = true
 		visual.visible = false
-		_load_walk_frames(type_id)
+		# Кадры шага: base → walk1 → base → walk2. Нет кадров — процедурное покачивание.
+		walk_frames = info.get("frames")
 	else:
+		# Нет файла (мини-боссы, новые типы) — остаётся цветной кружок.
 		body.visible = false
 		visual.visible = true
-	apply_tint()
-
-## Кадры шага врага: если рядом с базовым лежат <тип>_walk1 и <тип>_walk2 —
-## собираем цикл. Нет кадров (желеобразные, паук) — работает процедурное покачивание.
-func _load_walk_frames(type_id: String) -> void:
-	walk_frames.clear()
+		walk_frames = []
 	_frame_index = 0
 	_frame_time = 0.0
+	apply_tint()
+
+## Загрузить спрайт и кадры шага типа. Результат кешируется в _sprite_cache.
+func _load_sprite_info(type_id: String) -> Dictionary:
+	var path: String = "res://art/sprites/enemy_%s.png" % type_id
+	if not ResourceLoader.exists(path):
+		return {"texture": null, "frames": []}
+	var base_texture: Texture2D = load(path)
+	var frames: Array = []
 	var first: String = "res://art/sprites/enemy_%s_walk1.png" % type_id
 	var second: String = "res://art/sprites/enemy_%s_walk2.png" % type_id
 	if ResourceLoader.exists(first) and ResourceLoader.exists(second):
-		walk_frames = [body.texture, load(first), body.texture, load(second)]
+		frames = [base_texture, load(first), base_texture, load(second)]
+	return {"texture": base_texture, "frames": frames}
 
 ## Постоянный оттенок: перемножается со вспышкой, поэтому вспышка остаётся видна.
 func apply_tint() -> void:
@@ -702,8 +822,8 @@ func calculate_separation() -> Vector2:
 	return separation_push
 
 func take_damage(amount: int, from_position: Vector2, source_id: String = "other") -> void:
-	# По мёртвому врагу урон не проходит: иначе die() может войти повторно.
-	if dead or is_queued_for_deletion():
+	# По мёртвому (и по спящему в пуле) врагу урон не проходит: иначе die() войдёт повторно.
+	if not in_use or dead or is_queued_for_deletion():
 		return
 	# Щитоносец: первые попадания уходят в щит, урон не проходит.
 	if shield_hits > 0:
@@ -779,8 +899,11 @@ func die() -> void:
 		var chest = ChestScene.instantiate()
 		chest.configure(global_position + Vector2(36.0, 0.0))
 		get_tree().current_scene.call_deferred("add_child", chest)
-	queue_free()
+	release()
 
 func _on_body_entered(body) -> void:
+	# Спящий в пуле враг не должен бить игрока, даже если сигнал пришёл с задержкой.
+	if not in_use:
+		return
 	if body.is_in_group("player") and body.has_method("take_damage"):
 		body.call("take_damage", damage)

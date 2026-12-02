@@ -16,6 +16,8 @@ var shatter_active: bool = false
 var gem_pool: GemPool = null
 ## Пул снарядов: стрелы, огненные шары и вражеские плевки.
 var projectile_pool: ProjectilePool = null
+## Пул врагов: все типы, включая элиту, мини-боссов и босса.
+var enemy_pool: EnemyPool = null
 
 # ── Узлы сцены: игрок, интерфейс и три модуля забега.
 @onready var player = $Player
@@ -43,6 +45,10 @@ func _ready() -> void:
 	projectile_pool = ProjectilePool.new()
 	projectile_pool.name = "ProjectilePool"
 	add_child(projectile_pool)
+	# Пул врагов: спавн берёт готовых врагов отсюда, смерть возвращает их обратно.
+	enemy_pool = EnemyPool.new()
+	enemy_pool.name = "EnemyPool"
+	add_child(enemy_pool)
 	AudioManager.play_music("battle")
 	Records.start_run() # профиль: счётчик забегов и героев
 	RunStats.reset() # экран результатов: урон по источникам и золото за забег

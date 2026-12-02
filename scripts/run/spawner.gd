@@ -231,15 +231,28 @@ func spawn_enemy_at(type: String, pos: Vector2) -> void:
 			type = "bat"
 		else:
 			scheduled_eaters += 1
-	var enemy = EnemyScene.instantiate()
 	var hp_mult: float = current_hp_multiplier()
 	if type == "boss":
 		hp_mult = Records.difficulty_value("boss_hp") * Records.difficulty_value("enemy_hp")
-	enemy.configure(type, hp_mult, pos, Records.difficulty_value("enemy_damage"), Records.difficulty_value("enemy_speed"))
+	var dmg_mult: float = Records.difficulty_value("enemy_damage")
+	var spd_mult: float = Records.difficulty_value("enemy_speed")
+	# Пул врагов: объект уже в дереве, поэтому он сразу в бою, а резерв пожирателя
+	# (он снимается по сигналу ready) здесь снимаем руками — сигнал уже не придёт.
+	var pool = EnemyPool.instance
+	if pool != null and is_instance_valid(pool):
+		var pooled = pool.take()
+		if pooled != null:
+			pooled.configure(type, hp_mult, pos, dmg_mult, spd_mult)
+			if type == "gem_eater":
+				scheduled_eaters = maxi(0, scheduled_eaters - 1)
+			return
+	# Пул пуст или достиг потолка — обычное создание сцены, как раньше.
+	var enemy = EnemyScene.instantiate()
+	enemy.configure(type, hp_mult, pos, dmg_mult, spd_mult)
 	if type == "gem_eater":
 		# Резерв снимаем, когда враг реально оказался в дереве.
 		enemy.ready.connect(func() -> void: scheduled_eaters = maxi(0, scheduled_eaters - 1), CONNECT_ONE_SHOT)
-	# Враги живут в главной сцене, как и раньше: так сохраняется порядок отрисовки.
+	# Новые экземпляры по-прежнему попадают в главную сцену, в конец списка детей.
 	m.call_deferred("add_child", enemy)
 
 # ── Боссы: финальный на 10-й минуте, мини-боссы каждые 2 минуты и их полоса HP.
