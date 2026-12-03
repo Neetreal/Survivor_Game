@@ -408,6 +408,10 @@ func get_available_evolutions() -> Array:
 func get_spell_choices() -> Array:
 	return upgrades.get_spell_choices()
 
+## Есть ли свободный слот заклинания (предел — 4, см. PlayerUpgrades.MAX_WEAPONS).
+func has_free_spell_slot() -> bool:
+	return upgrades.has_free_spell_slot()
+
 func get_level5_choices() -> Array:
 	return upgrades.get_level5_choices()
 

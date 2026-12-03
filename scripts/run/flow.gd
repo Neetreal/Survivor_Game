@@ -73,7 +73,7 @@ func on_reroll_requested() -> void:
 		m.hud.show_spell_choices(m.player.call("get_spell_choices"))
 	elif m.hud.choosing_level5:
 		# Переброс меняет и заклинания, и то, у какого заклинания поднимется урон.
-		m.hud.show_level5_choices(m.player.call("get_level5_choices"))
+		m.hud.show_level5_choices(m.player.call("get_level5_choices"), level5_title())
 	elif evo_reward_pending:
 		m.hud.show_level_up(m.player.call("get_evolution_choices", 3), "Ядро эволюции! Выбери эволюцию:")
 	elif core_reward_pending:
@@ -91,16 +91,24 @@ func on_leveled_up() -> void:
 	get_tree().paused = true
 	show_next_choice()
 
+## Заголовок панели 5-го уровня: если слоты заклинаний заняты (4 из 4),
+## новых заклинаний в наборе нет — панель даёт усиление и обычные карты.
+func level5_title() -> String:
+	if bool(m.player.call("has_free_spell_slot")):
+		return "Новое заклинание или усиление:"
+	return "Все 4 слота заняты — усиление оружия:"
+
 func show_next_choice() -> void:
 	# Порядок: сначала новое заклинание (каждый 5-й уровень), потом улучшение.
 	if int(m.player.get("pending_spell_choices")) > 0:
 		# Пятый уровень: один выбор — два заклинания и «+50% урона» по центру.
 		var lvl5: Array = m.player.call("get_level5_choices")
-		# Пустое окно выбора держало бы игру на паузе.
+		# Пустое окно выбора держало бы игру на паузе: тогда отдаём обычное улучшение.
 		if lvl5.is_empty():
 			m.player.set("pending_spell_choices", 0)
+			m.player.set("pending_level_ups", int(m.player.get("pending_level_ups")) + 1)
 		else:
-			m.hud.show_level5_choices(lvl5)
+			m.hud.show_level5_choices(lvl5, level5_title())
 			m.hud.update_reroll_cost(reroll_cost(), Records.gold)
 			return
 	if int(m.player.get("pending_level_ups")) > 0:

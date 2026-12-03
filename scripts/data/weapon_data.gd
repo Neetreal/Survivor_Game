@@ -17,7 +17,7 @@ extends RefCounted
 ##   upgrades     — карточки улучшений: stat + op + value (+ min, after)
 ##        op: add_int | mul_int | mul_float | mul_cooldown | sub_clamped | add_float
 ##        after: orbit_damage | orbit_rebuild | orbit_size (пересчёт после смены статы)
-##   evolution    — {id, name, desc, passive, passive_level} — необязательно
+##   evolution    — {id, name, desc, apply} — необязательно; даёт ядро мини-босса
 
 const LIST: Array = [
 	{
@@ -61,7 +61,7 @@ const LIST: Array = [
 			{"id": "orbit_size", "title": "Размер клинков +25%", "desc": "Клинки больше и бьют по большей площади", "stat": "orbit_blade_size", "op": "mul_float", "value": 1.25, "after": "orbit_size"},
 			{"id": "orbit_speed", "title": "Орбита быстрее +25%", "desc": "Клинки вращаются быстрее", "stat": "orbit_rotation_speed", "op": "mul_float", "value": 1.25},
 		],
-		"evolution": {"id": "evo_orbit", "name": "Вихрь", "desc": "Клинки ходят по спирали, расширяясь и сжимаясь", "passive": "candle", "passive_level": 3, "apply": [{"stat": "orbit_rotation_speed", "op": "mul_float", "value": 1.3}]},
+		"evolution": {"id": "evo_orbit", "name": "Вихрь", "desc": "Клинки ходят по спирали, расширяясь и сжимаясь", "apply": [{"stat": "orbit_rotation_speed", "op": "mul_float", "value": 1.3}]},
 	},
 	{
 		"id": "nova",
@@ -74,7 +74,7 @@ const LIST: Array = [
 			{"id": "nova_radius", "title": "Нова +25% радиуса", "desc": "Импульс накрывает большую площадь", "stat": "nova_radius", "op": "mul_float", "value": 1.25},
 			{"id": "nova_speed", "title": "Нова чаще +20%", "desc": "Импульс срабатывает быстрее", "stat": "nova_cooldown", "op": "mul_cooldown", "value": 0.82, "min": 0.8},
 		],
-		"evolution": {"id": "evo_nova", "name": "Взрывная волна", "desc": "Нова лечит на 5% нанесённого урона", "passive": "heart", "passive_level": 3},
+		"evolution": {"id": "evo_nova", "name": "Взрывная волна", "desc": "Нова лечит на 5% нанесённого урона"},
 	},
 	{
 		"id": "chain",
@@ -88,7 +88,7 @@ const LIST: Array = [
 			{"id": "chain_jumps", "title": "+1 цепь молнии", "desc": "Молния перескакивает ещё на одного врага", "stat": "chain_jumps", "op": "add_int", "value": 1},
 			{"id": "chain_range", "title": "Молния +25% дальности", "desc": "Молния находит цели дальше", "stat": "chain_range", "op": "mul_float", "value": 1.25},
 		],
-		"evolution": {"id": "evo_chain", "name": "Гроза", "desc": "Молния достаёт до всех врагов на экране", "passive": "glove", "passive_level": 3, "apply": [{"stat": "chain_jumps", "op": "add_int", "value": 3}]},
+		"evolution": {"id": "evo_chain", "name": "Гроза", "desc": "Молния достаёт до всех врагов на экране, +3 перескока", "apply": [{"stat": "chain_jumps", "op": "add_int", "value": 3}]},
 	},
 	{
 		"id": "fireball",
@@ -102,7 +102,7 @@ const LIST: Array = [
 			{"id": "fire_count", "title": "+1 огненный шар", "desc": "Выпускать ещё один шар за раз", "stat": "fire_count", "op": "add_int", "value": 1},
 			{"id": "fire_radius", "title": "Взрыв +25%", "desc": "Взрывы накрывают большую площадь", "stat": "fire_radius", "op": "mul_float", "value": 1.25},
 		],
-		"evolution": {"id": "evo_fire", "name": "Метеор", "desc": "Взрыв в 1.8 раза шире и на 40% сильнее", "passive": "candle", "passive_level": 3},
+		"evolution": {"id": "evo_fire", "name": "Метеор", "desc": "Взрыв в 1.8 раза шире и на 40% сильнее"},
 	},
 	{
 		"id": "frost",
@@ -115,7 +115,7 @@ const LIST: Array = [
 			{"id": "frost_radius", "title": "Мороз +25% радиуса", "desc": "Аура накрывает большую площадь", "stat": "frost_radius", "op": "mul_float", "value": 1.25},
 			{"id": "frost_slow", "title": "Мороз сильнее", "desc": "Враги замедляются сильнее", "stat": "frost_slow", "op": "sub_clamped", "value": 0.08, "min": 0.25},
 		],
-		"evolution": {"id": "evo_frost", "name": "Заморозка", "desc": "Замороженные враги разбиваются и бьют соседей", "passive": "glove", "passive_level": 3},
+		"evolution": {"id": "evo_frost", "name": "Заморозка", "desc": "Замороженные враги разбиваются и бьют соседей"},
 	},
 	{
 		"id": "boomerang",
@@ -128,7 +128,8 @@ const LIST: Array = [
 			{"id": "boom_speed", "title": "Бумеранг чаще +20%", "desc": "Бумеранг возвращается быстрее", "stat": "boom_cooldown", "op": "mul_cooldown", "value": 0.82, "min": 0.6},
 			{"id": "boom_count", "title": "+1 бумеранг", "desc": "Бросать ещё один бумеранг", "stat": "boom_count", "op": "add_int", "value": 1},
 		],
-		"evolution": {"id": "evo_boom", "name": "Пила", "desc": "+2 бумеранга, летят сквозь врагов", "passive": "boots", "passive_level": 3, "apply": [{"stat": "boom_count", "op": "add_int", "value": 2}]},
+		# Эволюции пока нет: старая «Пила» (+2 бумеранга) была просто количеством, а не
+		# новой механикой. Идея переделки — в README, раздел «Скоро».
 	},
 	{
 		"id": "spear",

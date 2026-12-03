@@ -147,8 +147,8 @@ func update_kills(kills: int) -> void:
 func show_level_up(choices: Array, title: String = "Уровень повышен! Выбери улучшение:") -> void:
 	level_up_window.show_upgrades(choices, title)
 
-func show_level5_choices(choices: Array) -> void:
-	level_up_window.show_level5(choices)
+func show_level5_choices(choices: Array, title: String = "Новое заклинание или усиление:") -> void:
+	level_up_window.show_level5(choices, title)
 
 func show_spell_choices(spells: Array) -> void:
 	level_up_window.show_spells(spells)

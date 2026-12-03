@@ -24,6 +24,9 @@ const WEAPON_DAMAGE_VARS := {
 }
 ## Прибавка урона за карточку 5-го уровня.
 const LEVEL5_DAMAGE_BONUS: float = 1.5
+## Предел заклинаний за забег: 4 слота. Больше не предлагаем и не выдаём —
+## иначе к концу забега все 11 оружий стреляли бы одновременно.
+const MAX_WEAPONS: int = 4
 
 ## Хозяин: игрок. Ставится из player.gd в _ready.
 var p = null
@@ -55,8 +58,16 @@ func get_spell_choices_all() -> Array:
 func weapon_details(weapon_id: String) -> String:
 	return WeaponData.details(p, weapon_id)
 
+## Свободные слоты заклинаний: 4 — предел, дальше панель 5-го уровня даёт усиление.
+func has_free_spell_slot() -> bool:
+	return p.unlocked_weapons.size() < MAX_WEAPONS
+
 func get_spell_choices() -> Array:
 	var remaining: Array = []
+	# Слоты заняты — новых заклинаний не предлагаем (пул карт для панели 5-го уровня
+	# тогда соберётся из обычных улучшений, см. get_level5_choices).
+	if not has_free_spell_slot():
+		return remaining
 	for def in WeaponData.LIST:
 		if not p.unlocked_weapons.has(str(def["id"])):
 			remaining.append({"id": str(def["id"]), "title": str(def["title"]), "desc": str(def["desc"])})
@@ -65,7 +76,11 @@ func get_spell_choices() -> Array:
 	return remaining.slice(0, mini(3, remaining.size()))
 
 func unlock_spell(spell_id: String) -> void:
-	if not p.unlocked_weapons.has(spell_id):
+	# Страховка: даже прямой вызов не выдаст пятое заклинание сверх предела.
+	var known: bool = p.unlocked_weapons.has(spell_id)
+	if not known and not has_free_spell_slot():
+		return
+	if not known:
 		p.unlocked_weapons.append(spell_id)
 	if spell_id == "orbit":
 		p.weapons.rebuild_orbit_blades()

@@ -35,11 +35,11 @@ func show_upgrades(choices: Array, title: String = "Уровень повыше�
 
 ## Пятый уровень: один выбор из трёх. Усиление урона стоит в центре (кнопка №2),
 ## чтобы его нельзя было спутать с заклинаниями по краям.
-func show_level5(choices: Array) -> void:
+func show_level5(choices: Array, title: String = "Новое заклинание или усиление:") -> void:
 	choosing_spell = false
 	choosing_level5 = true
 	current_choices = choices
-	_fill(choices, Loc.t("Новое заклинание или усиление:"))
+	_fill(choices, Loc.t(title))
 	# В фокус — центральная карточка (усиление), если она есть.
 	if choices.size() > 1:
 		button_2.grab_focus()
