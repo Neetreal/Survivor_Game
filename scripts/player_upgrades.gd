@@ -22,8 +22,8 @@ const WEAPON_DAMAGE_VARS := {
 	"poison": "poison_damage",
 	"saw": "saw_damage",
 }
-## Прибавка урона за карточку 5-го уровня.
-const LEVEL5_DAMAGE_BONUS: float = 1.5
+## Прибавка урона за карточку 5-го уровня — доля ОТ БАЗЫ (0.5 = +50%).
+const LEVEL5_DAMAGE_PERCENT: float = 0.5
 ## Предел заклинаний за забег: 4 слота. Больше не предлагаем и не выдаём —
 ## иначе к концу забега все 11 оружий стреляли бы одновременно.
 const MAX_WEAPONS: int = 4
@@ -94,19 +94,14 @@ func weapon_damage(weapon_id: String) -> int:
 		return 0
 	return int(p.get(stat))
 
-## Поднять урон одного заклинания на LEVEL5_DAMAGE_BONUS (по умолчанию +50%).
+## Поднять урон одного заклинания на LEVEL5_DAMAGE_PERCENT (+50% от базы).
 func boost_weapon_damage(weapon_id: String) -> Dictionary:
 	var stat: String = str(WEAPON_DAMAGE_VARS.get(weapon_id, ""))
 	if stat == "":
 		return {}
 	var before: int = int(p.get(stat))
-	# Минимум +1, иначе у слабых заклинаний бонус терялся в округлении.
-	var after: int = maxi(before + 1, int(round(float(before) * LEVEL5_DAMAGE_BONUS)))
-	p.set(stat, after)
-	if weapon_id == "orbit":
-		p.weapons.refresh_orbit_damage()
-	elif weapon_id == "saw":
-		pass # урон пилы передаётся при каждом спавне
+	# Проценты суммируются: урон = база + все взятые проценты (см. Player.add_damage_percent).
+	var after: int = int(p.call("add_damage_percent", weapon_id, LEVEL5_DAMAGE_PERCENT))
 	p.emit_stats_changed()
 	return {"weapon": weapon_id, "before": before, "after": after}
 
@@ -126,7 +121,9 @@ func random_boost_weapon() -> String:
 func make_boost_card(weapon_id: String) -> Dictionary:
 	var weapon_name: String = Loc.t(WeaponData.title_of(weapon_id))
 	var before: int = weapon_damage(weapon_id)
-	var after: int = maxi(before + 1, int(round(float(before) * LEVEL5_DAMAGE_BONUS)))
+	var total: float = float(p.call("damage_percent", weapon_id)) + LEVEL5_DAMAGE_PERCENT
+	# Тот же расчёт, что и в add_damage_percent: превью должно совпадать с реальным уроном.
+	var after: int = maxi(int(p.call("damage_with_percent", weapon_id, total)), before + 1)
 	return {
 		"id": "boost:%s" % weapon_id,
 		"title": Loc.t("Урон +50%%: %s") % weapon_name,
@@ -186,6 +183,13 @@ func apply_upgrade(upgrade_id: String) -> void:
 	p.emit_hp_changed()
 	p.emit_stats_changed()
 
+## Обратная таблица «переменная урона → id заклинания»: нужна картам «+N% урона».
+static func weapon_of_damage_stat(stat: String) -> String:
+	for weapon_raw in WEAPON_DAMAGE_VARS.keys():
+		if str(WEAPON_DAMAGE_VARS[weapon_raw]) == stat:
+			return str(weapon_raw)
+	return ""
+
 ## Универсальное применение улучшения по описанию из данных.
 ## op: add_int | mul_int | mul_float | mul_cooldown | sub_clamped | add_float | max_hp | heal
 func _apply_stat_upgrade(entry: Dictionary) -> void:
@@ -200,9 +204,20 @@ func _apply_stat_upgrade(entry: Dictionary) -> void:
 				grown = mini(grown, int(entry["cap"]))
 			p.set(stat, grown)
 		"mul_int":
-			p.set(stat, int(ceil(float(p.get(stat)) * value)))
+			# Урон заклинаний: 1.25 — это «+25% к базе» и сумма с другими процентами,
+			# а не умножение текущего урона (иначе получался снежный ком).
+			var damage_weapon: String = weapon_of_damage_stat(stat)
+			if damage_weapon != "":
+				p.call("add_damage_percent", damage_weapon, value - 1.0)
+			else:
+				p.set(stat, int(ceil(float(p.get(stat)) * value)))
 		"mul_float":
-			p.set(stat, float(p.get(stat)) * value)
+			# То же правило для урона, если карточка задаст множитель во float.
+			var float_damage_weapon: String = weapon_of_damage_stat(stat)
+			if float_damage_weapon != "":
+				p.call("add_damage_percent", float_damage_weapon, value - 1.0)
+			else:
+				p.set(stat, float(p.get(stat)) * value)
 		"mul_cooldown":
 			p.set(stat, maxf(float(entry.get("min", 0.2)), float(p.get(stat)) * value))
 		"sub_clamped":

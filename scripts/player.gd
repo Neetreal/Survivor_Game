@@ -106,6 +106,13 @@ var passive_definitions: Array = PassiveData.LIST
 var damage_mult: float = 1.0 # Множитель урона (перчатка)
 var area_mult: float = 1.0 # Множитель площади/дальности (свеча)
 
+# ── Проценты урона: к базе прибавляется СУММА процентов, а не каскад умножений.
+# ---------------- База и проценты урона ----------------
+# База урона по заклинаниям — снимок сразу после героя и магазина, до всех улучшений.
+var damage_base: Dictionary = {}
+# Накопленные проценты урона: {"bolt": 0.5} — это «базовый урон + 50%».
+var damage_bonus: Dictionary = {}
+
 # ── Эволюции оружия: id разблокированных и их имена для отчёта.
 # ---------------- Эволюции оружия ----------------
 var evolutions: Array = []
@@ -134,6 +141,8 @@ func _ready() -> void:
 	add_to_group("player")
 	apply_character(Records.get_character(Records.selected_character))
 	apply_meta_upgrades()
+	# База урона — уже с учётом героя и магазина: дальше её только «поправляем» процентами.
+	_snapshot_damage_base()
 	xp_next = xp_needed_for_level(level)
 	weapons.p = self # модуль оружия читает статы игрока через эту ссылку
 	upgrades.p = self # модуль прокачки — тоже
@@ -341,6 +350,51 @@ func scaled_damage(base: int) -> int:
 	# Все вызовы урона идут через этот множитель, поэтому перчатка
 	# усиливает и базовые, и прокачанные характеристики.
 	return maxi(1, int(round(float(base) * damage_mult)))
+
+# ── Урон заклинаний: «база + сумма процентов». Карты «+25% урона», эволюции
+# ── и карточка 5-го уровня добавляют проценты, а урон пересчитывается от базы:
+# ── 12 урона + 25% + 50% = 21, а не 12 × 1.25 × 1.5 = 22.5 → каскада нет.
+## Снимок базы урона по всем заклинаниям (вызывается в _ready).
+func _snapshot_damage_base() -> void:
+	damage_base.clear()
+	damage_bonus.clear()
+	for weapon_raw in PlayerUpgrades.WEAPON_DAMAGE_VARS.keys():
+		var weapon_id: String = str(weapon_raw)
+		var stat: String = str(PlayerUpgrades.WEAPON_DAMAGE_VARS[weapon_raw])
+		damage_base[weapon_id] = int(get(stat))
+		damage_bonus[weapon_id] = 0.0
+
+## Сколько процентов урона уже накоплено у заклинания (0.5 = +50%).
+func damage_percent(weapon_id: String) -> float:
+	return float(damage_bonus.get(weapon_id, 0.0))
+
+## Урон при заданной сумме процентов: база * (1 + проценты).
+func damage_with_percent(weapon_id: String, percent: float) -> int:
+	var base: int = int(damage_base.get(weapon_id, 0))
+	if base <= 0:
+		return 0
+	return maxi(1, int(round(float(base) * (1.0 + percent))))
+
+## Добавить процент урона заклинанию (0.25 = +25%) и записать новый урон в стату.
+## Возвращает итоговый урон — его показывают карточки и отчёт сборки.
+func add_damage_percent(weapon_id: String, percent: float) -> int:
+	var stat: String = str(PlayerUpgrades.WEAPON_DAMAGE_VARS.get(weapon_id, ""))
+	if stat == "":
+		return 0
+	# Если базу не снимали (прямой вызов до _ready) — считаем текущий урон базой.
+	if not damage_base.has(weapon_id):
+		damage_base[weapon_id] = int(get(stat))
+	var total: float = float(damage_bonus.get(weapon_id, 0.0)) + percent
+	damage_bonus[weapon_id] = total
+	var value: int = damage_with_percent(weapon_id, total)
+	# Мелкий процент на малом уроне не должен теряться в округлении.
+	if percent > 0.0 and value <= int(get(stat)):
+		value = int(get(stat)) + 1
+	set(stat, value)
+	# Клинки держат урон в своих свойствах — им нужен пересчёт.
+	if weapon_id == "orbit" and weapons != null:
+		weapons.refresh_orbit_damage()
+	return value
 
 func scaled_area(radius: float) -> float:
 	return radius * area_mult
