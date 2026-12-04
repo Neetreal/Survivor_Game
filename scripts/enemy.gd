@@ -1,5 +1,11 @@
 extends Area2D
 ## Враг: преследует игрока, получает урон, дропает кристалл опыта.
+##
+## Живёт в пуле (`scripts/enemy_pool.gd`): `configure()` задаёт тип и сразу включает
+## врага (если его взяли из пула), `release()` возвращает в пул вместо `queue_free()`.
+## `_ready()` выполняется один раз за всю жизнь объекта — здесь только одноразовая
+## настройка. Всё «жизненное» состояние (HP, таймеры, щит, оттенок, кадры) сбрасывает
+## `reset_state()` при каждой активации, иначе враг пришёл бы в бой с прошлой жизнью.
 
 const GemScene: PackedScene = preload("res://scenes/xp_gem.tscn")
 const ChestScene: PackedScene = preload("res://scenes/chest.tscn")
@@ -17,12 +23,16 @@ const HEAL_CAP_PER_MINUTE: float = 0.06 # +6% HP за каждую минуту 
 const HEAL_CAP_MAX: float = 0.6 # Но не больше 60% HP
 
 ## Рост пожирателя кристаллов ограничен, чтобы он не перерастал босса.
+## Кристаллы он не переплавляет в свой опыт, а складывает в брюхо и вываливает
+## при смерти (см. drop_stash), поэтому «опыта за пожирателя» здесь больше нет.
 const BOSS_SCALE: float = 3.2 # Размер главного босса
 const EATER_MAX_SCALE_RATIO: float = 0.7 # Пожиратель не больше 70% босса (2.24 при боссе 3.2)
 const EATER_MAX_GROWTH: int = 50 # После 50 кристаллов рост параметров прекращается
 const EATER_MAX_HP: int = 300 # Потолок здоровья раскормленного пожирателя
-const EATER_MAX_XP: int = 60 # Потолок опыта за «раскормленного» пожирателя
+const EATER_STASH_CAP: int = 50 # Сколько кристаллов влезает в брюхо (столько же, сколько для роста)
 const DamageNumberScene: PackedScene = preload("res://scenes/damage_number.tscn")
+## Кеш спрайтов и кадров по типу врага: враг живёт в пуле и переиспользуется.
+static var _sprite_cache: Dictionary = {}
 
 var enemy_type: String = "slime"
 var max_hp: int = 20
@@ -55,6 +65,10 @@ var special_timer: float = 2.0
 var shield_hits: int = 0
 # Вектор отталкивания от соседей, считается один раз за кадр в main.gd (сетка)
 var separation_push: Vector2 = Vector2.ZERO
+# LOD: враг в пределах экрана. За экраном он просто идёт к игроку — расталкивание,
+# «спец»-логика и анимация не считаются (см. _is_on_screen и main.update_separation).
+var on_screen: bool = true
+var lod_timer: float = 0.0
 # Лекарь
 var heal_timer: float = 2.5
 # Сколько всего вылечили этому врагу (лекари больше не бесконечный источник HP)
@@ -63,6 +77,14 @@ var healed_taken: int = 0
 var gem_scan_timer: float = 0.0
 var eat_target = null
 var eaten_gems: int = 0
+# Ценность каждого съеденного кристалла: при смерти они выпадут обратно с теми же значениями.
+var eaten_stash: Array[int] = []
+
+## Пул, из которого взят враг (null — создан напрямую), и признак «враг в игре».
+var pool = null
+var in_use: bool = false
+## configure() вызвали до попадания в дерево — включимся в _ready().
+var pending_activate: bool = false
 
 var pending_type: String = "slime"
 var pending_hp_multiplier: float = 1.0
@@ -87,12 +109,22 @@ var _frame_time: float = 0.0
 var _frame_index: int = 0
 const ENEMY_WALK_FPS: float = 8.0
 
+# ── LOD за экраном: как часто проверяем видимость и какой запас считаем «экраном».
+# Запас важнее частоты: за интервал враг не должен успеть влететь в кадр с замороженной
+# анимацией. Самый быстрый — рывок босса 450 px/с, это 68 px за 0.15 с < 160 px запаса.
+const LOD_CHECK_INTERVAL: float = 0.15
+const LOD_MARGIN: float = 160.0
+
 func configure(type: String, hp_multiplier: float, spawn_position: Vector2, damage_multiplier: float = 1.0, speed_multiplier: float = 1.0) -> void:
 	pending_type = type
 	pending_hp_multiplier = hp_multiplier
 	pending_damage_multiplier = damage_multiplier
 	pending_speed_multiplier = speed_multiplier
 	pending_position = spawn_position
+	pending_activate = true
+	# Враг из пула уже в дереве — сразу в бой. Новый экземпляр включится в _ready().
+	if is_inside_tree():
+		activate()
 
 func _exit_tree() -> void:
 	# Снимаем с учёта ровно там же, где Godot убирает из группы.
@@ -101,17 +133,107 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	# См. player.gd: без явного PAUSABLE враг унаследует ALWAYS от Main и не встанет на паузу.
 	process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_to_group("enemies")
-	Enemies.register(self)
+	body_entered.connect(_on_body_entered)
+	if pending_activate:
+		activate()
+	else:
+		deactivate()
+
+## Включить врага: сбросить прошлую жизнь, применить тип и войти в игру.
+func activate() -> void:
+	pending_activate = false
+	reset_state()
 	enemy_type = pending_type
 	apply_type_stats()
+	global_position = pending_position
+	if player == null:
+		player = get_tree().get_first_node_in_group("player")
+	in_use = true
+	visible = true
+	add_to_group("enemies")
+	Enemies.register(self)
 	if enemy_type == "boss":
 		add_to_group("boss")
 	elif is_mini_boss:
 		add_to_group("miniboss")
-	global_position = pending_position
-	body_entered.connect(_on_body_entered)
-	player = get_tree().get_first_node_in_group("player")
+	set_physics_process(true)
+	# monitoring/monitorable меняются отложенно: вызов может прийти из физического колбэка.
+	set_deferred("monitoring", true)
+	set_deferred("monitorable", true)
+
+## Погасить врага: он ждёт в пуле следующего спавна.
+## Из групп уходим сразу (иначе инструменты и полосы HP видели бы труп), а из реестра
+## `Enemies` — в конце кадра: ссылка на убитого ещё может быть в циклах этого кадра.
+func deactivate() -> void:
+	in_use = false
+	dead = true
+	visible = false
+	on_screen = false
+	set_physics_process(false)
+	set_deferred("monitoring", false)
+	set_deferred("monitorable", false)
+	eat_target = null
+	# Позицию не трогаем: по ней ещё считают эффекты попадания и дроп этого же кадра.
+	# Врага не видно, он вне групп и реестра, а урон по нему отсекает in_use.
+	remove_from_group("enemies")
+	remove_from_group("boss")
+	remove_from_group("miniboss")
+
+## Вернуть врага в пул (или удалить, если пула нет — например, при прямом создании).
+func release() -> void:
+	if pool != null and is_instance_valid(pool):
+		pool.release(self)
+	else:
+		queue_free()
+
+## Привести все «жизненные» поля к состоянию нового врага.
+## Список должен совпадать с объявлениями выше: забытое поле переедет в следующую жизнь.
+func reset_state() -> void:
+	dead = false
+	flash_timer = 0.0
+	tint = Color.WHITE
+	_bob_phase = 0.0
+	walk_frames = []
+	_frame_time = 0.0
+	_frame_index = 0
+	_last_position = Vector2.ZERO
+	_has_last_position = false
+	knockback_velocity = Vector2.ZERO
+	orbit_cooldown = 0.0
+	boomerang_cooldown = 0.0
+	slow_timer = 0.0
+	slow_factor = 0.5
+	shoot_timer = 1.0
+	burst_timer = 2.0
+	dash_timer = 4.0
+	summon_timer = 6.0
+	attack_state = "chase"
+	state_timer = 0.0
+	dash_dir = Vector2.ZERO
+	is_mini_boss = false
+	mini_boss_name = ""
+	special = ""
+	special_timer = 2.0
+	shield_hits = 0
+	separation_push = Vector2.ZERO
+	on_screen = true
+	lod_timer = 0.0
+	heal_timer = HEAL_INTERVAL
+	healed_taken = 0
+	gem_scan_timer = 0.0
+	eat_target = null
+	eaten_gems = 0
+	eaten_stash.clear()
+	body_color = Color(0.45, 0.85, 0.35)
+	# Вспышки, оттенки и покачивание живут на дочерних узлах — тоже к исходному виду.
+	visual.modulate = Color.WHITE
+	body.modulate = Color.WHITE
+	body.self_modulate = Color.WHITE
+	visual.scale = Vector2.ONE
+	body.scale = Vector2.ONE
+	body.position = Vector2.ZERO
+	body.rotation = 0.0
+	body.flip_h = false
 
 func apply_type_stats() -> void:
 	var base_hp: int = 20
@@ -257,6 +379,12 @@ func _physics_process(delta: float) -> void:
 		flash_timer -= delta
 		if flash_timer <= 0.0:
 			set_flash(Color.WHITE)
+	# LOD: видимость проверяем редко — шесть раз в секунду вместо каждого кадра.
+	lod_timer -= delta
+	if lod_timer <= 0.0:
+		# Небольшой разброс: враги не проверяются все в одном кадре.
+		lod_timer = LOD_CHECK_INTERVAL * randf_range(0.85, 1.15)
+		on_screen = _is_on_screen()
 	if player == null:
 		player = get_tree().get_first_node_in_group("player")
 		if player == null:
@@ -265,8 +393,9 @@ func _physics_process(delta: float) -> void:
 	var dir: Vector2 = Vector2.ZERO
 	if to_player.length() > 1.0:
 		dir = to_player.normalized()
-	# Пожиратель кристаллов охотится за опытом, а не за игроком.
-	if enemy_type == "gem_eater":
+	# Пожиратель кристаллов охотится за опытом, а не за игроком (только в пределах экрана).
+	# Набив брюхо под завязку, он снова идёт на игрока — иначе топтался бы над кучей впустую.
+	if enemy_type == "gem_eater" and on_screen and eaten_stash.size() < EATER_STASH_CAP:
 		gem_scan_timer -= delta
 		if gem_scan_timer <= 0.0:
 			gem_scan_timer = 0.3
@@ -278,19 +407,20 @@ func _physics_process(delta: float) -> void:
 				eat_target = null
 			else:
 				dir = to_gem.normalized()
-	# Лекарь время от времени лечит соседей.
-	if enemy_type == "healer":
+	# Лекарь время от времени лечит соседей — это видно, только когда он на экране.
+	if enemy_type == "healer" and on_screen:
 		healer_tick(delta)
 	knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, clampf(8.0 * delta, 0.0, 1.0))
-	# Разделение: враги расталкивают друг друга и не скапливаются в одной точке.
+	# У мини-босса своя «фишка», и она работает даже за экраном — иначе от него не убежать.
 	if is_mini_boss:
 		mini_boss_special(delta)
-	var separation: Vector2 = calculate_separation()
+	# Разделение: вектор готовит main.update_separation по сетке — только для видимых.
+	var separation: Vector2 = calculate_separation() if on_screen else Vector2.ZERO
 	var effective_speed: float = speed * (slow_factor if slow_timer > 0.0 else 1.0)
 	var velocity: Vector2
 	if enemy_type == "boss":
 		velocity = boss_movement(delta, dir, separation, effective_speed)
-	elif enemy_type == "spitter":
+	elif enemy_type == "spitter" and on_screen:
 		# Плевун держит дистанцию и стреляет издалека.
 		var dist_to_player: float = to_player.length()
 		var move_dir: Vector2 = Vector2.ZERO
@@ -306,13 +436,14 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity = dir * effective_speed + separation * 110.0 + knockback_velocity
 	global_position += velocity * delta
-	# Лёгкая пульсация для "живости"
-	var pulse: float = 1.0 + sin(float(Time.get_ticks_msec()) / 180.0 + float(get_instance_id() % 10)) * 0.06
-	if enemy_type == "boss" and attack_state == "telegraph":
-		pulse = 1.18 + sin(float(Time.get_ticks_msec()) / 40.0) * 0.08 # Дрожь перед рывком
-	visual.scale = Vector2(pulse, pulse)
-	body.scale = Vector2(pulse, pulse)
-	_animate_body(delta)
+	# Пульсация и покадровая анимация нужны только там, где их видно.
+	if on_screen:
+		var pulse: float = 1.0 + sin(float(Time.get_ticks_msec()) / 180.0 + float(get_instance_id() % 10)) * 0.06
+		if enemy_type == "boss" and attack_state == "telegraph":
+			pulse = 1.18 + sin(float(Time.get_ticks_msec()) / 40.0) * 0.08 # Дрожь перед рывком
+		visual.scale = Vector2(pulse, pulse)
+		body.scale = Vector2(pulse, pulse)
+		_animate_body(delta)
 
 func boss_movement(delta: float, dir: Vector2, separation: Vector2, effective_speed: float) -> Vector2:
 	# Атака 1: кольцо снарядов во все стороны.
@@ -355,9 +486,19 @@ func boss_movement(delta: float, dir: Vector2, separation: Vector2, effective_sp
 func fire_radial_burst(count: int = 12) -> void:
 	for i in range(count):
 		var angle: float = TAU * float(i) / float(count)
-		var proj = EnemyProjectileScene.instantiate()
-		proj.configure(angle, maxi(1, int(round(12.0 * pending_damage_multiplier))), 260.0, global_position)
-		get_tree().current_scene.call_deferred("add_child", proj)
+		spawn_enemy_shot(angle, maxi(1, int(round(12.0 * pending_damage_multiplier))), 260.0)
+
+## Выстрел врага: сначала пул снарядов, иначе обычное создание сцены.
+func spawn_enemy_shot(angle: float, dmg: int, spd: float) -> void:
+	var pool = ProjectilePool.instance
+	if pool != null and is_instance_valid(pool):
+		var pooled = pool.take("enemy")
+		if pooled != null:
+			pooled.configure(angle, dmg, spd, global_position)
+			return
+	var shot = EnemyProjectileScene.instantiate()
+	shot.configure(angle, dmg, spd, global_position)
+	get_tree().current_scene.call_deferred("add_child", shot)
 
 func find_nearest_gem(max_distance: float):
 	var best = null
@@ -372,15 +513,23 @@ func find_nearest_gem(max_distance: float):
 	return best
 
 func eat_gem(gem) -> void:
-	# Пожиратель растёт и становится злее с каждым съеденным кристаллом.
+	# Пожиратель не переплавляет опыт в свой: он складывает кристалл в брюхо и вываливает
+	# всё съеденное при смерти (drop_stash). Суммарный опыт на карте не меняется.
 	if gem == null or not is_instance_valid(gem):
 		return
+	# Между сканом и подходом кристалл мог собрать игрок или проглотить другой пожиратель.
+	if not gem.is_in_group("gems"):
+		return
+	if eaten_stash.size() >= EATER_STASH_CAP:
+		return
 	var value: int = int(gem.get("gem_value"))
-	gem.queue_free()
+	if gem.has_method("release"):
+		gem.call("release")
+	else:
+		gem.queue_free()
+	eaten_stash.append(value)
 	eaten_gems += 1
-	# Опыт за убийство растёт всегда — это награда за риск.
-	xp_value = mini(xp_value + maxi(1, value), EATER_MAX_XP)
-	# А вот размер и сила — только до предела: перерасти босса он не может.
+	# Размер и сила — только до предела: перерасти босса он не может.
 	if eaten_gems <= EATER_MAX_GROWTH:
 		var max_scale: float = BOSS_SCALE * EATER_MAX_SCALE_RATIO
 		max_hp = mini(max_hp + 6 + value, EATER_MAX_HP)
@@ -390,6 +539,42 @@ func eat_gem(gem) -> void:
 		lerp_tint(Color(1.0, 0.85, 0.3), 0.15)
 	AudioManager.play("gem", -16.0, 0.7)
 	FX.burst(global_position, Color(0.9, 0.8, 0.35), 6, 70.0)
+
+## Выронить всё, что пожиратель накопил. Кристаллы раскладываются кольцами вокруг
+## места смерти: кучка читается, а пул не получает полсотни объектов в одну точку.
+func drop_stash() -> void:
+	if eaten_stash.is_empty():
+		return
+	var values: Array = eaten_stash.duplicate()
+	eaten_stash.clear()
+	var pool = GemPool.instance
+	if not is_instance_valid(pool):
+		pool = null
+	var last = null
+	for i in range(values.size()):
+		# По 12 штук в кольцо: следующая дюжина ложится кольцом чуть шире.
+		var ring: int = int(floor(float(i) / 12.0))
+		var angle: float = TAU * float(i % 12) / 12.0 + randf_range(-0.12, 0.12)
+		var radius: float = 24.0 + 9.0 * float(ring) + randf_range(0.0, 6.0)
+		var drop_position: Vector2 = global_position + Vector2(cos(angle), sin(angle)) * radius
+		var gem = null
+		if pool != null:
+			gem = pool.spawn(values[i], drop_position)
+		else:
+			gem = GemScene.instantiate()
+			gem.configure(values[i], drop_position)
+			get_tree().current_scene.call_deferred("add_child", gem)
+		if gem == null:
+			# Потолок пула (400 кристаллов на карте): новых объектов не создаём, а ценность
+			# доливаем в уже лежащий кристалл — опыт не пропадает.
+			var target = last
+			if target == null or not is_instance_valid(target):
+				target = find_nearest_gem(4000.0)
+			if target != null and is_instance_valid(target):
+				target.call("add_value", values[i])
+				last = target
+			continue
+		last = gem
 
 ## Потолок лечения для этого врага: растёт со временем забега.
 func heal_cap() -> int:
@@ -406,7 +591,8 @@ func heal_room() -> int:
 
 ## Возвращает, сколько HP реально восстановлено.
 func heal_enemy(amount: int) -> int:
-	if hp >= max_hp:
+	# Труп в пуле лечить нечего: он ещё может попасть в чужой тик лечения этот кадр.
+	if not in_use or dead or hp >= max_hp:
 		return 0
 	var actual: int = mini(mini(amount, heal_room()), max_hp - hp)
 	if actual <= 0:
@@ -417,6 +603,8 @@ func heal_enemy(amount: int) -> int:
 	return actual
 
 func spawn_heal_number(amount: int) -> void:
+	if not Records.show_floating_numbers():
+		return
 	var dn = DamageNumberScene.instantiate()
 	dn.call("configure_heal", amount, global_position + Vector2(randf_range(-8.0, 8.0), -20.0))
 	var game = get_tree().get_first_node_in_group("game")
@@ -446,16 +634,16 @@ func healer_tick(delta: float) -> void:
 			healed_total += actual
 			healed_count += 1
 	if healed_count > 0:
-		FX.burst(global_position, Color(0.4, 1.0, 0.5), 10, 95.0)
+		FX.burst(global_position, Palette.heal(), 10, 95.0)
 		AudioManager.play("gem", -20.0, 1.4)
 
 func explode_on_death() -> void:
 	# Бомбардир — «не убивай меня рядом с собой».
 	AudioManager.play("explosion", -6.0)
-	FX.burst(global_position, Color(1.0, 0.6, 0.2), 26, 210.0)
+	FX.burst(global_position, Palette.danger_impact(), 26, 210.0)
 	FX.shake(0.45, 4.0)
 	var ring = NovaRingScene.instantiate()
-	ring.configure(130.0, global_position, Color(1.0, 0.5, 0.15))
+	ring.configure(130.0, global_position, Palette.danger_impact())
 	get_tree().current_scene.call_deferred("add_child", ring)
 	if player != null and player.has_method("take_damage"):
 		if global_position.distance_to(player.global_position) < 130.0:
@@ -495,11 +683,9 @@ func mini_boss_special(delta: float) -> void:
 			special_timer = 2.4
 			if dist < 520.0:
 				var aim: Vector2 = (player.global_position - global_position).normalized()
+				var proj_damage: int = maxi(1, int(round(9.0 * pending_damage_multiplier)))
 				for off in [-0.16, 0.0, 0.16]:
-					var proj = EnemyProjectileScene.instantiate()
-					var proj_damage: int = maxi(1, int(round(9.0 * pending_damage_multiplier)))
-					proj.configure(aim.rotated(float(off)).angle(), proj_damage, 320.0, global_position)
-					get_tree().current_scene.call_deferred("add_child", proj)
+					spawn_enemy_shot(aim.rotated(float(off)).angle(), proj_damage, 320.0)
 		"blink":
 			# Король мышей телепортируется к игроку рывками.
 			special_timer = 3.5
@@ -525,34 +711,43 @@ func summon_minions() -> void:
 		game.call("spawn_enemy_at", "slime", pos)
 
 func shoot_at_player(dir: Vector2) -> void:
-	var proj = EnemyProjectileScene.instantiate()
-	proj.configure(dir.angle(), maxi(1, int(round(10.0 * pending_damage_multiplier))), 300.0, global_position)
-	get_tree().current_scene.call_deferred("add_child", proj)
+	spawn_enemy_shot(dir.angle(), maxi(1, int(round(10.0 * pending_damage_multiplier))), 300.0)
 
-## Спрайт по типу врага. Нет файла (мини-боссы, новые типы) — остаётся цветной кружок.
+## Спрайт и кадры шага по типу — загружаются один раз на тип и живут в кеше:
+## враг переиспользуется десятки раз, а текстуры всё равно одни и те же.
 func apply_body_sprite() -> void:
 	var type_id: String = enemy_type.trim_prefix("mb_")
-	var path: String = "res://art/sprites/enemy_%s.png" % type_id
-	if ResourceLoader.exists(path):
-		body.texture = load(path)
+	if not _sprite_cache.has(type_id):
+		_sprite_cache[type_id] = _load_sprite_info(type_id)
+	var info: Dictionary = _sprite_cache[type_id]
+	var texture = info.get("texture")
+	if texture != null:
+		body.texture = texture
 		body.visible = true
 		visual.visible = false
-		_load_walk_frames(type_id)
+		# Кадры шага: base → walk1 → base → walk2. Нет кадров — процедурное покачивание.
+		walk_frames = info.get("frames")
 	else:
+		# Нет файла (мини-боссы, новые типы) — остаётся цветной кружок.
 		body.visible = false
 		visual.visible = true
-	apply_tint()
-
-## Кадры шага врага: если рядом с базовым лежат <тип>_walk1 и <тип>_walk2 —
-## собираем цикл. Нет кадров (желеобразные, паук) — работает процедурное покачивание.
-func _load_walk_frames(type_id: String) -> void:
-	walk_frames.clear()
+		walk_frames = []
 	_frame_index = 0
 	_frame_time = 0.0
+	apply_tint()
+
+## Загрузить спрайт и кадры шага типа. Результат кешируется в _sprite_cache.
+func _load_sprite_info(type_id: String) -> Dictionary:
+	var path: String = "res://art/sprites/enemy_%s.png" % type_id
+	if not ResourceLoader.exists(path):
+		return {"texture": null, "frames": []}
+	var base_texture: Texture2D = load(path)
+	var frames: Array = []
 	var first: String = "res://art/sprites/enemy_%s_walk1.png" % type_id
 	var second: String = "res://art/sprites/enemy_%s_walk2.png" % type_id
 	if ResourceLoader.exists(first) and ResourceLoader.exists(second):
-		walk_frames = [body.texture, load(first), body.texture, load(second)]
+		frames = [base_texture, load(first), base_texture, load(second)]
+	return {"texture": base_texture, "frames": frames}
 
 ## Постоянный оттенок: перемножается со вспышкой, поэтому вспышка остаётся видна.
 func apply_tint() -> void:
@@ -614,6 +809,12 @@ func _animate_body(delta: float) -> void:
 	body.position.y = -bob
 	body.rotation = sin(_bob_phase) * 0.05
 
+## Виден ли враг: сравниваем экранные координаты с прямоугольником экрана плюс запас.
+## Экранные координаты берём у камеры, поэтому зум и сдвиг учитываются сами.
+func _is_on_screen() -> bool:
+	var screen_pos: Vector2 = get_global_transform_with_canvas().origin
+	return get_viewport_rect().grow(LOD_MARGIN).has_point(screen_pos)
+
 func calculate_separation() -> Vector2:
 	# Готовый вектор отталкивания: его один раз за кадр считает main.gd
 	# по сетке ячеек (см. update_separation). Полный перебор всех врагов
@@ -621,8 +822,8 @@ func calculate_separation() -> Vector2:
 	return separation_push
 
 func take_damage(amount: int, from_position: Vector2, source_id: String = "other") -> void:
-	# По мёртвому врагу урон не проходит: иначе die() может войти повторно.
-	if dead or is_queued_for_deletion():
+	# По мёртвому (и по спящему в пуле) врагу урон не проходит: иначе die() войдёт повторно.
+	if not in_use or dead or is_queued_for_deletion():
 		return
 	# Щитоносец: первые попадания уходят в щит, урон не проходит.
 	if shield_hits > 0:
@@ -649,7 +850,7 @@ func take_damage(amount: int, from_position: Vector2, source_id: String = "other
 
 func spawn_damage_number(amount: int) -> void:
 	# На низком качестве графики цифры урона отключены — меньше узлов и визуального шума.
-	if not Records.quality_damage_numbers():
+	if not Records.show_floating_numbers():
 		return
 	var dn = DamageNumberScene.instantiate()
 	dn.configure(amount, global_position + Vector2(-8.0, -26.0))
@@ -683,16 +884,26 @@ func die() -> void:
 	var game = get_tree().get_first_node_in_group("game")
 	if game != null and game.has_method("on_enemy_killed"):
 		game.call("on_enemy_killed", self)
-	var gem = GemScene.instantiate()
-	gem.configure(xp_value, global_position)
-	get_tree().current_scene.call_deferred("add_child", gem)
+	# Кристалл берём из пула: объект переиспользуется, без instantiate/queue_free на каждого врага.
+	if GemPool.instance != null and is_instance_valid(GemPool.instance):
+		GemPool.instance.spawn(xp_value, global_position)
+	else:
+		var gem = GemScene.instantiate()
+		gem.configure(xp_value, global_position)
+		get_tree().current_scene.call_deferred("add_child", gem)
+	# Пожиратель вываливает брюхо: суммарный опыт тот же, но теперь его надо собрать.
+	if enemy_type == "gem_eater":
+		drop_stash()
 	# Элитный босс дополнительно дропает сундук с бесплатным улучшением.
 	if enemy_type == "elite" or enemy_type == "boss" or is_mini_boss:
 		var chest = ChestScene.instantiate()
 		chest.configure(global_position + Vector2(36.0, 0.0))
 		get_tree().current_scene.call_deferred("add_child", chest)
-	queue_free()
+	release()
 
 func _on_body_entered(body) -> void:
+	# Спящий в пуле враг не должен бить игрока, даже если сигнал пришёл с задержкой.
+	if not in_use:
+		return
 	if body.is_in_group("player") and body.has_method("take_damage"):
 		body.call("take_damage", damage)

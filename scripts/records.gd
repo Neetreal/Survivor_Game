@@ -94,6 +94,10 @@ var difficulty_definitions: Dictionary = {
 var settings_volume: float = 0.8 # 0.0 .. 1.0
 var settings_quality: int = 1 # 0 низкое, 1 среднее, 2 высокое (бюджет частиц, цифры урона)
 var settings_fps: bool = false # Показывать счётчик кадров в бою
+var settings_damage_numbers: bool = true # Цифры урона в бою
+var settings_flashes: bool = true # Вспышки экрана (тряска настраивается отдельно)
+var settings_colorblind: bool = false # Палитра для дальтоников (см. scripts/palette.gd)
+var keybinds: Dictionary = {} # Переназначенные клавиши: действие -> physical_keycode
 var settings_shake: int = 0 # 0 обычная, 1 слабая, 2 выключена
 var settings_ui_scale: int = 1 # 0 мелкий (90%), 1 обычный (100%), 2 крупный (120%)
 var settings_language: String = "ru" # ru / en
@@ -184,6 +188,15 @@ func load_records() -> void:
 	settings_ui_scale = clampi(int(cfg.get_value("settings", "ui_scale", 1)), 0, 2)
 	settings_language = str(cfg.get_value("settings", "language", "ru"))
 	settings_screen_mode = int(cfg.get_value("settings", "screen_mode", 0))
+	settings_damage_numbers = bool(cfg.get_value("settings", "damage_numbers", true))
+	settings_flashes = bool(cfg.get_value("settings", "flashes", true))
+	settings_colorblind = bool(cfg.get_value("settings", "colorblind", false))
+	# Переназначенные клавиши: только отличия от умолчаний из project.godot.
+	keybinds = {}
+	var saved_binds = cfg.get_value("input", "binds", {})
+	if saved_binds is Dictionary:
+		for action in saved_binds:
+			keybinds[str(action)] = int(saved_binds[action])
 	gold = int(cfg.get_value("meta", "gold", 0))
 	achievements = cfg.get_value("achievements", "unlocked", {})
 	var saved_profile = cfg.get_value("profile", "data", {})
@@ -235,6 +248,10 @@ func save_run(run_time: float, run_kills: int, run_level: int) -> bool:
 	cfg.set_value("settings", "ui_scale", settings_ui_scale)
 	cfg.set_value("settings", "language", settings_language)
 	cfg.set_value("settings", "screen_mode", settings_screen_mode)
+	cfg.set_value("settings", "damage_numbers", settings_damage_numbers)
+	cfg.set_value("settings", "flashes", settings_flashes)
+	cfg.set_value("settings", "colorblind", settings_colorblind)
+	cfg.set_value("input", "binds", keybinds)
 	cfg.set_value("meta", "gold", gold)
 	cfg.set_value("meta", "upgrades", meta_upgrades)
 	_apply_profile_sections(cfg)
@@ -368,6 +385,10 @@ func save_settings() -> void:
 	cfg.set_value("settings", "ui_scale", settings_ui_scale)
 	cfg.set_value("settings", "language", settings_language)
 	cfg.set_value("settings", "screen_mode", settings_screen_mode)
+	cfg.set_value("settings", "damage_numbers", settings_damage_numbers)
+	cfg.set_value("settings", "flashes", settings_flashes)
+	cfg.set_value("settings", "colorblind", settings_colorblind)
+	cfg.set_value("input", "binds", keybinds)
 	cfg.save(SAVE_PATH)
 
 func get_difficulty() -> Dictionary:
@@ -468,6 +489,39 @@ func quality_damage_numbers() -> bool:
 ## Яркость вспышки экрана: на низком качестве приглушена.
 func quality_flash_scale() -> float:
 	return 0.6 if settings_quality == 0 else 1.0
+
+## Цифры в бою (урон и лечение): своя галочка игрока плюс бюджет качества —
+## на низком качестве их нет вовсе, а выключенная галочка убирает и на среднем/высоком.
+func set_damage_numbers(enabled: bool) -> void:
+	settings_damage_numbers = enabled
+	save_settings()
+
+func show_floating_numbers() -> bool:
+	return settings_damage_numbers and quality_damage_numbers()
+
+## Вспышки экрана: выключены — вспышка не рисуется совсем (тряска настраивается отдельно).
+func set_flashes(enabled: bool) -> void:
+	settings_flashes = enabled
+	save_settings()
+
+## Палитра для дальтоников: опасность/награда/своя магия расходятся по разным
+## цветовым семьям (подробности — в scripts/palette.gd).
+func set_colorblind(enabled: bool) -> void:
+	settings_colorblind = enabled
+	save_settings()
+
+## Переназначение клавиш (см. scripts/binds.gd): храним только отличия от умолчаний.
+func set_keybind(action: String, physical_keycode: int) -> void:
+	keybinds[action] = physical_keycode
+	save_settings()
+
+func clear_keybind(action: String) -> void:
+	keybinds.erase(action)
+	save_settings()
+
+func clear_keybinds() -> void:
+	keybinds = {}
+	save_settings()
 
 func set_fps_counter(enabled: bool) -> void:
 	settings_fps = enabled

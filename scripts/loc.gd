@@ -12,6 +12,7 @@ const LANGUAGES: Array = ["ru", "en"]
 var locale: String = "ru"
 
 ## Русский текст → английский.
+# ── Словарь переводов: ключ — русский текст, значение — английский (нет перевода — остаётся русский).
 const EN: Dictionary = {
 	"%d мин": "%d min",
 	"%d ч %d мин": "%d h %d min",
@@ -43,7 +44,6 @@ const EN: Dictionary = {
 	"+10% получаемого опыта": "+10% XP gained",
 	"+15 к максимуму здоровья": "+15 max HP",
 	"+15 к радиусу притяжения": "+15 pickup radius",
-	"+2 бумеранга, летят сквозь врагов": "+2 boomerangs that pierce enemies",
 	"+2% к скорости бега": "+2% move speed",
 	"+20 к здоровью": "+20 HP",
 	"+20 к радиусу сбора кристаллов": "+20 crystal pickup radius",
@@ -208,7 +208,7 @@ const EN: Dictionary = {
 	"Мины чаще +20%": "Mines +20% rate",
 	"Молния +25% дальности": "Lightning +25% range",
 	"Молния +30% урона": "Lightning +30% damage",
-	"Молния достаёт до всех врагов на экране": "Lightning reaches every enemy on screen",
+	"Молния достаёт до всех врагов на экране, +3 перескока": "Lightning reaches every enemy on screen, +3 jumps",
 	"Молния находит цели дальше": "Lightning finds targets further away",
 	"Молния перескакивает ещё на одного врага": "Lightning jumps to one more enemy",
 	"Молния перескакивает между врагами": "Lightning jumps between enemies",
@@ -247,6 +247,7 @@ const EN: Dictionary = {
 	"Кара": "Retribution",
 	"Назад": "Back",
 	"Новое заклинание или усиление:": "New spell or power-up:",
+	"Все 4 слота заняты — усиление оружия:": "All 4 slots are taken — weapon power-up:",
 	"Урон +50%%: %s": "+50%% damage: %s",
 	"%d → %d урона": "%d → %d damage",
 	"Настоящий выживальщик": "True survivor",
@@ -373,6 +374,9 @@ const EN: Dictionary = {
 	"Среднее": "Medium",
 	"Высокое": "High",
 	"Показ FPS": "Show FPS",
+	"Цифры урона": "Damage numbers",
+	"Вспышки экрана": "Screen flashes",
+	"Палитра для дальтоников": "Colorblind palette",
 	"Масштаб интерфейса": "Interface scale",
 	"Мелкий": "Small",
 	"Обычный": "Normal",
@@ -390,7 +394,6 @@ const EN: Dictionary = {
 	"ЭВОЛЮЦИЯ: Залп": "EVOLUTION: Salvo",
 	"ЭВОЛЮЦИЯ: Заморозка": "EVOLUTION: Freeze",
 	"ЭВОЛЮЦИЯ: Метеор": "EVOLUTION: Meteor",
-	"ЭВОЛЮЦИЯ: Пила": "EVOLUTION: Saw",
 	"ЭЛИТА!": "ELITE!",
 	"Эволюция": "Evolution",
 	"Яд +40% урона": "Poison +40% damage",
@@ -409,6 +412,14 @@ const EN: Dictionary = {
 	"эволюция: %s": "evolved: %s",
 	"▶ Русский": "▶ Русский",
 	"Управление": "Controls",
+	"Влево": "Left",
+	"Вправо": "Right",
+	"Вверх": "Up",
+	"Вниз": "Down",
+	"Нажми клавишу…": "Press a key…",
+	"Анонс волны — скрыть пробелом, Enter или кликом": "Wave banner — dismiss with Space, Enter or a click",
+	"Сбросить все клавиши": "Reset all keys",
+	"Нажми на клавишу справа и нажми нужную. Backspace — умолчание, Esc — отмена": "Click a key on the right, then press the new one. Backspace — default, Esc — cancel",
 	"Движение — WASD / стрелки / стик": "Move — WASD / arrows / stick",
 	"Пауза — Esc / P / Start": "Pause — Esc / P / Start",
 	"Выбор — стрелки / крестовина, подтвердить — Enter / A, назад — Esc / B": "Navigate — arrows / D-pad, confirm — Enter / A, back — Esc / B",
@@ -423,6 +434,7 @@ const EN: Dictionary = {
 	"▶ Топкие болота": "▶ Mires",
 }
 
+# ── Работа с языком: перевод строки, переключение, обход дерева сцены при старте.
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	locale = Records.settings_language

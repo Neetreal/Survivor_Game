@@ -14,10 +14,14 @@ extends RefCounted
 ##   title / desc — карточка выбора заклинания (переводятся в Loc)
 ##   details_format / details_stats — строка характеристик в меню паузы:
 ##        "имя_поля" | "имя_поля:int" | "имя_поля:slow_percent"
-##   upgrades     — карточки улучшений: stat + op + value (+ min, after)
+##   upgrades     — карточки улучшений: stat + op + value (+ cap, min, after)
 ##        op: add_int | mul_int | mul_float | mul_cooldown | sub_clamped | add_float
+##        cap: предел для add_int — карточка пропадает из пула, когда стата достигла cap
+##        mul_int / mul_float по переменной урона (_damage) — это ПРОЦЕНТЫ от базы:
+##           1.25 = «+25%», проценты суммируются (см. Player.add_damage_percent()),
+##           каскадного умножения текущего урона больше нет
 ##        after: orbit_damage | orbit_rebuild | orbit_size (пересчёт после смены статы)
-##   evolution    — {id, name, desc, passive, passive_level} — необязательно
+##   evolution    — {id, name, desc, apply} — необязательно; даёт ядро мини-босса
 
 const LIST: Array = [
 	{
@@ -29,7 +33,7 @@ const LIST: Array = [
 		"upgrades": [
 			{"id": "bolt_damage", "title": "Заточка +25%", "desc": "Стрелы наносят больше урона", "stat": "bolt_damage", "op": "mul_int", "value": 1.25},
 			{"id": "bolt_speed", "title": "Скорострельность +20%", "desc": "Стрелы летят чаще", "stat": "bolt_cooldown", "op": "mul_cooldown", "value": 0.82, "min": 0.25},
-			{"id": "bolt_count", "title": "+1 стрела", "desc": "Выпускать ещё одну стрелу за раз", "stat": "bolt_count", "op": "add_int", "value": 1},
+			{"id": "bolt_count", "title": "+1 стрела", "desc": "Выпускать ещё одну стрелу за раз", "stat": "bolt_count", "op": "add_int", "value": 1, "cap": 6},
 			{"id": "bolt_pierce", "title": "Пробитие +1", "desc": "Стрела проходит сквозь ещё одного врага", "stat": "bolt_pierce", "op": "add_int", "value": 1, "cap": 4},
 			{"id": "bolt_ricochet", "title": "Рикошет +1", "desc": "После попадания стрела скачет в следующего врага", "stat": "bolt_ricochet", "op": "add_int", "value": 1, "cap": 2},
 		],
@@ -57,11 +61,11 @@ const LIST: Array = [
 		"details_stats": ["orbit_damage:int", "orbit_blade_count:int", "orbit_rotation_speed"],
 		"upgrades": [
 			{"id": "orbit_damage", "title": "Клинки +30% урона", "desc": "Клинки на орбите бьют сильнее", "stat": "orbit_damage", "op": "mul_int", "value": 1.3, "after": "orbit_damage"},
-			{"id": "orbit_count", "title": "+1 клинок", "desc": "Ещё один клинок вокруг тебя", "stat": "orbit_blade_count", "op": "add_int", "value": 1, "after": "orbit_rebuild"},
+			{"id": "orbit_count", "title": "+1 клинок", "desc": "Ещё один клинок вокруг тебя", "stat": "orbit_blade_count", "op": "add_int", "value": 1, "cap": 6, "after": "orbit_rebuild"},
 			{"id": "orbit_size", "title": "Размер клинков +25%", "desc": "Клинки больше и бьют по большей площади", "stat": "orbit_blade_size", "op": "mul_float", "value": 1.25, "after": "orbit_size"},
 			{"id": "orbit_speed", "title": "Орбита быстрее +25%", "desc": "Клинки вращаются быстрее", "stat": "orbit_rotation_speed", "op": "mul_float", "value": 1.25},
 		],
-		"evolution": {"id": "evo_orbit", "name": "Вихрь", "desc": "Клинки ходят по спирали, расширяясь и сжимаясь", "passive": "candle", "passive_level": 3, "apply": [{"stat": "orbit_rotation_speed", "op": "mul_float", "value": 1.3}]},
+		"evolution": {"id": "evo_orbit", "name": "Вихрь", "desc": "Клинки ходят по спирали, расширяясь и сжимаясь", "apply": [{"stat": "orbit_rotation_speed", "op": "mul_float", "value": 1.3}]},
 	},
 	{
 		"id": "nova",
@@ -74,7 +78,7 @@ const LIST: Array = [
 			{"id": "nova_radius", "title": "Нова +25% радиуса", "desc": "Импульс накрывает большую площадь", "stat": "nova_radius", "op": "mul_float", "value": 1.25},
 			{"id": "nova_speed", "title": "Нова чаще +20%", "desc": "Импульс срабатывает быстрее", "stat": "nova_cooldown", "op": "mul_cooldown", "value": 0.82, "min": 0.8},
 		],
-		"evolution": {"id": "evo_nova", "name": "Взрывная волна", "desc": "Нова лечит на 5% нанесённого урона", "passive": "heart", "passive_level": 3},
+		"evolution": {"id": "evo_nova", "name": "Взрывная волна", "desc": "Нова лечит на 5% нанесённого урона"},
 	},
 	{
 		"id": "chain",
@@ -85,10 +89,10 @@ const LIST: Array = [
 		"upgrades": [
 			{"id": "chain_damage", "title": "Молния +30% урона", "desc": "Цепная молния бьёт сильнее", "stat": "chain_damage", "op": "mul_int", "value": 1.3},
 			{"id": "chain_speed", "title": "Молния чаще +20%", "desc": "Молния срабатывает быстрее", "stat": "chain_cooldown", "op": "mul_cooldown", "value": 0.82, "min": 0.6},
-			{"id": "chain_jumps", "title": "+1 цепь молнии", "desc": "Молния перескакивает ещё на одного врага", "stat": "chain_jumps", "op": "add_int", "value": 1},
+			{"id": "chain_jumps", "title": "+1 цепь молнии", "desc": "Молния перескакивает ещё на одного врага", "stat": "chain_jumps", "op": "add_int", "value": 1, "cap": 9},
 			{"id": "chain_range", "title": "Молния +25% дальности", "desc": "Молния находит цели дальше", "stat": "chain_range", "op": "mul_float", "value": 1.25},
 		],
-		"evolution": {"id": "evo_chain", "name": "Гроза", "desc": "Молния достаёт до всех врагов на экране", "passive": "glove", "passive_level": 3, "apply": [{"stat": "chain_jumps", "op": "add_int", "value": 3}]},
+		"evolution": {"id": "evo_chain", "name": "Гроза", "desc": "Молния достаёт до всех врагов на экране, +3 перескока", "apply": [{"stat": "chain_jumps", "op": "add_int", "value": 3}]},
 	},
 	{
 		"id": "fireball",
@@ -99,10 +103,10 @@ const LIST: Array = [
 		"upgrades": [
 			{"id": "fire_damage", "title": "Огонь +30% урона", "desc": "Взрывы огненного шара сильнее", "stat": "fire_damage", "op": "mul_int", "value": 1.3},
 			{"id": "fire_speed", "title": "Огонь чаще +20%", "desc": "Шары летят быстрее", "stat": "fire_cooldown", "op": "mul_cooldown", "value": 0.82, "min": 0.5},
-			{"id": "fire_count", "title": "+1 огненный шар", "desc": "Выпускать ещё один шар за раз", "stat": "fire_count", "op": "add_int", "value": 1},
+			{"id": "fire_count", "title": "+1 огненный шар", "desc": "Выпускать ещё один шар за раз", "stat": "fire_count", "op": "add_int", "value": 1, "cap": 4},
 			{"id": "fire_radius", "title": "Взрыв +25%", "desc": "Взрывы накрывают большую площадь", "stat": "fire_radius", "op": "mul_float", "value": 1.25},
 		],
-		"evolution": {"id": "evo_fire", "name": "Метеор", "desc": "Взрыв в 1.8 раза шире и на 40% сильнее", "passive": "candle", "passive_level": 3},
+		"evolution": {"id": "evo_fire", "name": "Метеор", "desc": "Взрыв в 1.8 раза шире и на 40% сильнее"},
 	},
 	{
 		"id": "frost",
@@ -115,7 +119,7 @@ const LIST: Array = [
 			{"id": "frost_radius", "title": "Мороз +25% радиуса", "desc": "Аура накрывает большую площадь", "stat": "frost_radius", "op": "mul_float", "value": 1.25},
 			{"id": "frost_slow", "title": "Мороз сильнее", "desc": "Враги замедляются сильнее", "stat": "frost_slow", "op": "sub_clamped", "value": 0.08, "min": 0.25},
 		],
-		"evolution": {"id": "evo_frost", "name": "Заморозка", "desc": "Замороженные враги разбиваются и бьют соседей", "passive": "glove", "passive_level": 3},
+		"evolution": {"id": "evo_frost", "name": "Заморозка", "desc": "Замороженные враги разбиваются и бьют соседей"},
 	},
 	{
 		"id": "boomerang",
@@ -126,9 +130,10 @@ const LIST: Array = [
 		"upgrades": [
 			{"id": "boom_damage", "title": "Бумеранг +30% урона", "desc": "Бумеранг бьёт сильнее", "stat": "boom_damage", "op": "mul_int", "value": 1.3},
 			{"id": "boom_speed", "title": "Бумеранг чаще +20%", "desc": "Бумеранг возвращается быстрее", "stat": "boom_cooldown", "op": "mul_cooldown", "value": 0.82, "min": 0.6},
-			{"id": "boom_count", "title": "+1 бумеранг", "desc": "Бросать ещё один бумеранг", "stat": "boom_count", "op": "add_int", "value": 1},
+			{"id": "boom_count", "title": "+1 бумеранг", "desc": "Бросать ещё один бумеранг", "stat": "boom_count", "op": "add_int", "value": 1, "cap": 4},
 		],
-		"evolution": {"id": "evo_boom", "name": "Пила", "desc": "+2 бумеранга, летят сквозь врагов", "passive": "boots", "passive_level": 3, "apply": [{"stat": "boom_count", "op": "add_int", "value": 2}]},
+		# Эволюции пока нет: старая «Пила» (+2 бумеранга) была просто количеством, а не
+		# новой механикой. Идея переделки — в README, раздел «Скоро».
 	},
 	{
 		"id": "spear",
@@ -139,7 +144,7 @@ const LIST: Array = [
 		"upgrades": [
 			{"id": "spear_damage", "title": "Копьё +30% урона", "desc": "Копьё пробивает строй и бьёт сильнее", "stat": "spear_damage", "op": "mul_int", "value": 1.3},
 			{"id": "spear_speed", "title": "Копьё чаще +20%", "desc": "Копьё метается чаще", "stat": "spear_cooldown", "op": "mul_cooldown", "value": 0.82, "min": 0.7},
-			{"id": "spear_count", "title": "+1 копьё", "desc": "Метать ещё одно копьё за раз", "stat": "spear_count", "op": "add_int", "value": 1},
+			{"id": "spear_count", "title": "+1 копьё", "desc": "Метать ещё одно копьё за раз", "stat": "spear_count", "op": "add_int", "value": 1, "cap": 5},
 			{"id": "spear_range", "title": "Копьё +25% дальности", "desc": "Копьё летит дальше", "stat": "spear_range", "op": "mul_float", "value": 1.25},
 		],
 	},
@@ -152,7 +157,7 @@ const LIST: Array = [
 		"upgrades": [
 			{"id": "mine_damage", "title": "Мина +30% урона", "desc": "Взрыв мины бьёт сильнее", "stat": "mine_damage", "op": "mul_int", "value": 1.3},
 			{"id": "mine_speed", "title": "Мины чаще +20%", "desc": "Класть мины чаще", "stat": "mine_cooldown", "op": "mul_cooldown", "value": 0.82, "min": 1.0},
-			{"id": "mine_count", "title": "+1 мина", "desc": "Класть ещё одну мину за раз", "stat": "mine_count", "op": "add_int", "value": 1},
+			{"id": "mine_count", "title": "+1 мина", "desc": "Класть ещё одну мину за раз", "stat": "mine_count", "op": "add_int", "value": 1, "cap": 4},
 			{"id": "mine_radius", "title": "Взрыв мины +25%", "desc": "Мина накрывает большую площадь", "stat": "mine_radius", "op": "mul_float", "value": 1.25},
 		],
 	},
@@ -177,7 +182,7 @@ const LIST: Array = [
 		"upgrades": [
 			{"id": "saw_damage", "title": "Пила +30% урона", "desc": "Пила режет сильнее", "stat": "saw_damage", "op": "mul_int", "value": 1.3},
 			{"id": "saw_speed", "title": "Пила чаще +20%", "desc": "Запускать пилу чаще", "stat": "saw_cooldown", "op": "mul_cooldown", "value": 0.82, "min": 0.8},
-			{"id": "saw_count", "title": "+1 пила", "desc": "Запускать две пилы сразу", "stat": "saw_count", "op": "add_int", "value": 1},
+			{"id": "saw_count", "title": "+1 пила", "desc": "Запускать две пилы сразу", "stat": "saw_count", "op": "add_int", "value": 1, "cap": 3},
 			{"id": "saw_radius", "title": "Пила +20% радиуса", "desc": "Пила кружит шире", "stat": "saw_radius", "op": "mul_float", "value": 1.2},
 		],
 	},
