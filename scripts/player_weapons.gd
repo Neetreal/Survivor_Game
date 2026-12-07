@@ -232,10 +232,8 @@ func try_fire_fireball() -> void:
 		var side_offset: float = (float(i) - float(p.fire_count - 1) / 2.0) * 20.0
 		var spawn_pos: Vector2 = p.global_position + dir * 20.0 + Vector2(-dir.y, dir.x) * side_offset
 		var dmg: int = p.scaled_damage(p.fire_damage)
+		# «Метеор» (+40% урона, ×1.8 радиус) живёт в данных эволюции, а не здесь.
 		var radius: float = p.scaled_area(p.fire_radius)
-		if p.has_evo("evo_fire"):
-			dmg = int(round(float(dmg) * 1.4))
-			radius *= 1.8
 		spawn_fireball(angle, dmg, 460.0, radius, spawn_pos)
 	AudioManager.play("shoot", -10.0, 0.7)
 

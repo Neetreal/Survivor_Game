@@ -106,7 +106,7 @@ const LIST: Array = [
 			{"id": "fire_count", "title": "+1 огненный шар", "desc": "Выпускать ещё один шар за раз", "stat": "fire_count", "op": "add_int", "value": 1, "cap": 4},
 			{"id": "fire_radius", "title": "Взрыв +25%", "desc": "Взрывы накрывают большую площадь", "stat": "fire_radius", "op": "mul_float", "value": 1.25},
 		],
-		"evolution": {"id": "evo_fire", "name": "Метеор", "desc": "Взрыв в 1.8 раза шире и на 40% сильнее"},
+		"evolution": {"id": "evo_fire", "name": "Метеор", "desc": "Взрыв в 1.8 раза шире и на 40% сильнее", "apply": [{"stat": "fire_damage", "op": "mul_int", "value": 1.4}, {"stat": "fire_radius", "op": "mul_float", "value": 1.8}]},
 	},
 	{
 		"id": "frost",

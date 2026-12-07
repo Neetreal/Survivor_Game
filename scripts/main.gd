@@ -168,7 +168,9 @@ func on_enemy_killed(enemy) -> void:
 	if not shatter_active and player != null and float(enemy.get("slow_timer")) > 0.0:
 		if player.has_method("has_evo") and bool(player.call("has_evo", "evo_frost")):
 			shatter_active = true
-			var shatter_damage: int = maxi(1, int(float(player.get("frost_damage")) * 3.0))
+			# ×3 от тика льда, но через scaled_damage — перчатка усиливает и осколки.
+			var shatter_raw: int = maxi(1, int(round(float(player.get("frost_damage")) * 3.0)))
+			var shatter_damage: int = int(player.call("scaled_damage", shatter_raw))
 			var shatter_radius: float = 110.0
 			for other in Enemies.all():
 				# Мёртвых и удаляемых не трогаем: урон по ним только шумит.
