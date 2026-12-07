@@ -138,14 +138,15 @@ const LIST: Array = [
 	{
 		"id": "spear",
 		"title": "Копьё",
-		"desc": "Пробивает врагов насквозь по прямой",
-		"details_format": "%d урона, %d копьё(й), пробивает, %.2f с",
-		"details_stats": ["spear_damage:int", "spear_count:int", "spear_cooldown"],
+		"desc": "Короткий выпад: бьёт всех перед собой и отталкивает",
+		"details_format": "%d урона, %d копьё(й), выпад %d, толчок %d, %.2f с",
+		"details_stats": ["spear_damage:int", "spear_count:int", "spear_reach:int", "spear_knockback:int", "spear_cooldown"],
 		"upgrades": [
-			{"id": "spear_damage", "title": "Копьё +30% урона", "desc": "Копьё пробивает строй и бьёт сильнее", "stat": "spear_damage", "op": "mul_int", "value": 1.3},
-			{"id": "spear_speed", "title": "Копьё чаще +20%", "desc": "Копьё метается чаще", "stat": "spear_cooldown", "op": "mul_cooldown", "value": 0.82, "min": 0.7},
-			{"id": "spear_count", "title": "+1 копьё", "desc": "Метать ещё одно копьё за раз", "stat": "spear_count", "op": "add_int", "value": 1, "cap": 5},
-			{"id": "spear_range", "title": "Копьё +25% дальности", "desc": "Копьё летит дальше", "stat": "spear_range", "op": "mul_float", "value": 1.25},
+			{"id": "spear_damage", "title": "Копьё +30% урона", "desc": "Копьё бьёт сильнее", "stat": "spear_damage", "op": "mul_int", "value": 1.3},
+			{"id": "spear_speed", "title": "Копьё чаще +20%", "desc": "Копьё бьёт чаще", "stat": "spear_cooldown", "op": "mul_cooldown", "value": 0.82, "min": 0.7},
+			{"id": "spear_count", "title": "+1 копьё", "desc": "Бить ещё одним копьём за раз", "stat": "spear_count", "op": "add_int", "value": 1, "cap": 5},
+			{"id": "spear_knockback", "title": "Отталкивание +50%", "desc": "Врагов отбрасывает дальше", "stat": "spear_knockback", "op": "mul_float", "value": 1.5, "cap": 1.5},
+			{"id": "spear_reach", "title": "Длина выпада +20%", "desc": "Копьё достаёт дальше", "stat": "spear_reach", "op": "mul_float", "value": 1.2, "cap": 0.6},
 		],
 	},
 	{

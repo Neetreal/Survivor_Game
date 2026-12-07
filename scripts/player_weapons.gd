@@ -97,8 +97,12 @@ func tick(delta: float) -> void:
 	if p.unlocked_weapons.has("spear"):
 		spear_timer -= delta
 		if spear_timer <= 0.0:
-			try_throw_spear()
-			spear_timer = p.spear_cooldown
+			# Копьё бьёт только вблизи: нет цели в пределах выпада — копьё «наготове»
+			# и ударит сразу, как только враг подойдёт. Перезарядку не тратим.
+			if try_thrust_spear():
+				spear_timer = p.spear_cooldown
+			else:
+				spear_timer = 0.05
 	# Мины
 	if p.unlocked_weapons.has("mine"):
 		mine_timer -= delta
@@ -273,20 +277,22 @@ func try_throw_boomerang() -> void:
 		get_tree().current_scene.call_deferred("add_child", boom)
 	AudioManager.play("boomerang", -8.0)
 
-func try_throw_spear() -> void:
-	var search_range: float = p.scaled_area(p.spear_range)
-	var target = p.find_nearest_enemy([], search_range)
+## Копьё — короткий выпад: цель ищется только в пределах выпада, древко
+## выезжает и возвращается, всех в коридоре отбрасывает вдоль удара.
+func try_thrust_spear() -> bool:
+	var reach: float = p.scaled_area(p.spear_reach)
+	var target = p.find_nearest_enemy([], reach + 24.0)
 	if target == null:
-		return
+		return false
 	var base_angle: float = (target.global_position - p.global_position).angle()
 	for i in range(p.spear_count):
-		var spread: float = (float(i) - float(p.spear_count - 1) / 2.0) * 0.12
+		var spread: float = (float(i) - float(p.spear_count - 1) / 2.0) * 0.18
 		var angle: float = base_angle + spread
-		var dir: Vector2 = Vector2.from_angle(angle)
 		var spear = SpearScene.instantiate()
-		spear.configure(angle, p.scaled_damage(p.spear_damage), p.spear_speed, search_range, p.global_position + dir * 24.0)
+		spear.configure(angle, p.scaled_damage(p.spear_damage), reach, p.spear_knockback, p.spear_stun, p.global_position)
 		get_tree().current_scene.call_deferred("add_child", spear)
 	AudioManager.play("boomerang", -12.0, 1.35)
+	return true
 
 func drop_mine() -> void:
 	for i in range(p.mine_count):

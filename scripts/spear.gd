@@ -1,23 +1,41 @@
 extends Area2D
-## Копьё: пробивающий выстрел по прямой — проходит сквозь строй врагов
-## и не останавливается на первом попадании.
+## Копьё: короткий выпад перед игроком (референс — копьё из Terraria).
+##
+## Это не снаряд: древко выезжает из игрока и возвращается за 0.16 с, а всё, что
+## оказалось в коридоре перед ним, получает урон и отлетает вдоль выпада.
+## Узел стоит на игроке и повёрнут по направлению удара, хитбокс и визуал тянутся
+## по локальной оси +X на длину `reach`.
+
+## Сколько живёт выпад целиком.
+const THRUST_TIME: float = 0.16
+## За сколько древко выезжает на полную длину (остальное время — возврат).
+const EXTEND_TIME: float = 0.06
+## Длина заготовки-полигона: на неё делим масштаб, чтобы визуал совпал с `reach`.
+const SHAFT_LENGTH: float = 36.0
+## Толщина коридора попадания.
+const THRUST_WIDTH: float = 52.0
+## Насколько выпад начинается впереди центра игрока (чтобы не бить за спиной).
+const START_OFFSET: float = 10.0
+## Минимальная длина выпада: чтобы хитбокс не выродился при странных данных.
+const MIN_REACH: float = 40.0
 
 var direction: Vector2 = Vector2.RIGHT
-var damage: int = 26
-var speed: float = 640.0
-var max_range: float = 520.0
-var traveled: float = 0.0
+var damage: int = 30
+var reach: float = 180.0
+var knockback: float = 260.0
+var stun: float = 0.1
 var pending_position: Vector2 = Vector2.ZERO
 var hit_enemies: Array = []
 
 @onready var visual: Polygon2D = $Visual
-@onready var body: Sprite2D = $Body
+@onready var shape: CollisionShape2D = $CollisionShape2D
 
-func configure(angle: float, dmg: int, spd: float, range_limit: float, spawn_position: Vector2) -> void:
+func configure(angle: float, dmg: int, reach_length: float, push: float, stun_time: float, spawn_position: Vector2) -> void:
 	direction = Vector2.from_angle(angle)
 	damage = dmg
-	speed = spd
-	max_range = range_limit
+	reach = maxf(reach_length, MIN_REACH)
+	knockback = push
+	stun = stun_time
 	pending_position = spawn_position
 
 func _ready() -> void:
@@ -25,18 +43,25 @@ func _ready() -> void:
 	global_position = pending_position
 	rotation = direction.angle()
 	area_entered.connect(_on_area_entered)
-	FxVisual.use_sprite(body, visual, "fx_spear")
-	FxVisual.add_trail(self, Color(0.8, 0.92, 1.0), 5.0, 0.16)
-	FX.burst(global_position, Color(0.8, 0.92, 1.0), 3, 70.0)
+	# Хитбокс — коридор вперёд по локальной оси X. Форму копируем: в сцене она общая.
+	var rect: RectangleShape2D = (shape.shape as RectangleShape2D).duplicate()
+	rect.size = Vector2(reach, THRUST_WIDTH)
+	shape.shape = rect
+	shape.position = Vector2(START_OFFSET + reach * 0.5, 0.0)
+	_animate_thrust()
+	FX.burst(pending_position + direction * (START_OFFSET + reach), Color(0.8, 0.92, 1.0), 6, 120.0)
 
-func _physics_process(delta: float) -> void:
-	var step: float = speed * delta
-	global_position += direction * step
-	traveled += step
-	if traveled >= max_range:
-		queue_free()
-		return
-	# Ручная проверка перекрытий: сигнал может пропустить попадание на быстрой скорости.
+## Древко выезжает и возвращается; по завершении узел удаляется сам.
+func _animate_thrust() -> void:
+	var full_scale: float = reach / SHAFT_LENGTH
+	visual.scale = Vector2(0.12, 1.0)
+	var tween: Tween = create_tween()
+	tween.tween_property(visual, "scale:x", full_scale, EXTEND_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(visual, "scale:x", 0.12, THRUST_TIME - EXTEND_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(queue_free)
+
+func _physics_process(_delta: float) -> void:
+	# Сигнал может пропустить врага, вошедшего на быстром шаге — проверяем перекрытия руками.
 	for area in get_overlapping_areas():
 		_on_area_entered(area)
 
@@ -47,5 +72,6 @@ func _on_area_entered(area) -> void:
 		return
 	hit_enemies.append(area)
 	if area.has_method("take_damage"):
-		area.call("take_damage", damage, global_position, "spear")
+		# Толчок вдоль выпада и короткий стан — главная фишка копья.
+		area.call("take_damage", damage, global_position, "spear", knockback, direction, stun)
 	FX.burst(area.global_position, Color(0.75, 0.9, 1.0), 5, 90.0)

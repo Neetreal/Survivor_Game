@@ -98,12 +98,18 @@ static func build(player: Node) -> Array:
 
 ## Карта с пределом ("cap") перестаёт появляться, когда стата добралась до предела.
 ## Так «Пробитие +1» не копится бесконечно и не ломает забег.
+## У процентных карточек (mul_int / mul_float) cap — это предел СУММЫ процентов:
+## у копья «Отталкивание +50%» с cap 1.5 даёт максимум три карты (+150%).
 static func _under_cap(player: Node, upgrade: Dictionary) -> bool:
 	if not upgrade.has("cap"):
 		return true
 	var stat: String = str(upgrade.get("stat", ""))
 	if stat == "":
 		return true
+	var op: String = str(upgrade.get("op", ""))
+	if (op == "mul_int" or op == "mul_float") and bool(player.call("has_stat_base", stat)):
+		# Проценты: предел сравниваем с накопленной суммой, а не со значением статы.
+		return float(player.call("stat_percent_of", stat)) < float(upgrade["cap"]) - 0.0001
 	return int(player.get(stat)) < int(upgrade["cap"])
 
 ## Найти описание улучшения по id (нужно при применении).
