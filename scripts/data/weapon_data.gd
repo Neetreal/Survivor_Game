@@ -17,9 +17,9 @@ extends RefCounted
 ##   upgrades     — карточки улучшений: stat + op + value (+ cap, min, after)
 ##        op: add_int | mul_int | mul_float | mul_cooldown | sub_clamped | add_float
 ##        cap: предел для add_int — карточка пропадает из пула, когда стата достигла cap
-##        mul_int / mul_float по переменной урона (_damage) — это ПРОЦЕНТЫ от базы:
-##           1.25 = «+25%», проценты суммируются (см. Player.add_damage_percent()),
-##           каскадного умножения текущего урона больше нет
+##        mul_int / mul_float — это ПРОЦЕНТЫ от базы: 1.25 = «+25%», проценты по одной
+##           стате суммируются (Player.add_percent), каскадного умножения нет нигде
+##        mul_cooldown — «частота +N%»: перезарядка = база / (1 + сумма процентов), не ниже min
 ##        after: orbit_damage | orbit_rebuild | orbit_size (пересчёт после смены статы)
 ##   evolution    — {id, name, desc, apply} — необязательно; даёт ядро мини-босса
 

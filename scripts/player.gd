@@ -106,12 +106,19 @@ var passive_definitions: Array = PassiveData.LIST
 var damage_mult: float = 1.0 # Множитель урона (перчатка)
 var area_mult: float = 1.0 # Множитель площади/дальности (свеча)
 
-# ── Проценты урона: к базе прибавляется СУММА процентов, а не каскад умножений.
-# ---------------- База и проценты урона ----------------
-# База урона по заклинаниям — снимок сразу после героя и магазина, до всех улучшений.
-var damage_base: Dictionary = {}
-# Накопленные проценты урона: {"bolt": 0.5} — это «базовый урон + 50%».
-var damage_bonus: Dictionary = {}
+# ── Лист статов: значение = база × (1 + сумма процентов) + плоские прибавки.
+# ---------------- База статов и проценты ----------------
+# Каскадного умножения нет нигде: «+25%» и «+40%» дают ×1.65 к БАЗЕ, а не ×1.25 и потом ×1.4.
+# База статов — снимок сразу после героя и магазина, до всех улучшений забега.
+var stat_base: Dictionary = {}
+# Сумма процентов по стате: {"bolt_damage": 0.75} — это «+75% к базе».
+var stat_percent: Dictionary = {}
+# Сумма плоских прибавок — складывается с процентами, а не перетирает их.
+var stat_flat: Dictionary = {}
+# Сумма процентов частоты по перезарядке: перезарядка = база / (1 + сумма).
+var stat_rate: Dictionary = {}
+# Нижняя граница перезарядки (поле "min" у карточки).
+var stat_min: Dictionary = {}
 
 # ── Эволюции оружия: id разблокированных и их имена для отчёта.
 # ---------------- Эволюции оружия ----------------
@@ -141,8 +148,8 @@ func _ready() -> void:
 	add_to_group("player")
 	apply_character(Records.get_character(Records.selected_character))
 	apply_meta_upgrades()
-	# База урона — уже с учётом героя и магазина: дальше её только «поправляем» процентами.
-	_snapshot_damage_base()
+	# База статов — уже с учётом героя и магазина: дальше её только «поправляют» проценты.
+	_snapshot_stat_base()
 	xp_next = xp_needed_for_level(level)
 	weapons.p = self # модуль оружия читает статы игрока через эту ссылку
 	upgrades.p = self # модуль прокачки — тоже
@@ -351,49 +358,96 @@ func scaled_damage(base: int) -> int:
 	# усиливает и базовые, и прокачанные характеристики.
 	return maxi(1, int(round(float(base) * damage_mult)))
 
-# ── Урон заклинаний: «база + сумма процентов». Карты «+25% урона», эволюции
-# ── и карточка 5-го уровня добавляют проценты, а урон пересчитывается от базы:
-# ── 12 урона + 25% + 50% = 21, а не 12 × 1.25 × 1.5 = 22.5 → каскада нет.
-## Снимок базы урона по всем заклинаниям (вызывается в _ready).
-func _snapshot_damage_base() -> void:
-	damage_base.clear()
-	damage_bonus.clear()
-	for weapon_raw in PlayerUpgrades.WEAPON_DAMAGE_VARS.keys():
-		var weapon_id: String = str(weapon_raw)
-		var stat: String = str(PlayerUpgrades.WEAPON_DAMAGE_VARS[weapon_raw])
-		damage_base[weapon_id] = int(get(stat))
-		damage_bonus[weapon_id] = 0.0
+# ── Лист статов: «база × (1 + сумма процентов) + плоские прибавки».
+# ── Пример: стрелы, база 12, «+25%» и «+50%» → 12 × 1.75 = 21, а не 12 × 1.25 × 1.5 = 22.5.
+## Снимок базы статов, которые улучшения меняют процентами. Список берётся из данных
+## (UpgradePool.percent_stats), поэтому новая карточка или заклинание ничего не ломает.
+func _snapshot_stat_base() -> void:
+	stat_base.clear()
+	stat_percent.clear()
+	stat_flat.clear()
+	stat_rate.clear()
+	stat_min.clear()
+	for stat_raw in UpgradePool.percent_stats():
+		var stat: String = str(stat_raw)
+		var value: Variant = get(stat)
+		if value == null:
+			push_warning("Нет статы «%s» у игрока — проверь данные улучшений" % stat)
+			continue
+		stat_base[stat] = value
+		stat_percent[stat] = 0.0
+		stat_flat[stat] = 0.0
+		stat_rate[stat] = 0.0
 
-## Сколько процентов урона уже накоплено у заклинания (0.5 = +50%).
-func damage_percent(weapon_id: String) -> float:
-	return float(damage_bonus.get(weapon_id, 0.0))
+## Меняют ли эту стату процентами (то есть есть ли у неё снятая база).
+func has_stat_base(stat: String) -> bool:
+	return stat_base.has(stat)
 
-## Урон при заданной сумме процентов: база * (1 + проценты).
-func damage_with_percent(weapon_id: String, percent: float) -> int:
-	var base: int = int(damage_base.get(weapon_id, 0))
-	if base <= 0:
-		return 0
-	return maxi(1, int(round(float(base) * (1.0 + percent))))
+## Сколько процентов по стате уже накоплено (0.5 = +50%).
+func stat_percent_of(stat: String) -> float:
+	return float(stat_percent.get(stat, 0.0))
 
-## Добавить процент урона заклинанию (0.25 = +25%) и записать новый урон в стату.
-## Возвращает итоговый урон — его показывают карточки и отчёт сборки.
-func add_damage_percent(weapon_id: String, percent: float) -> int:
-	var stat: String = str(PlayerUpgrades.WEAPON_DAMAGE_VARS.get(weapon_id, ""))
-	if stat == "":
-		return 0
-	# Если базу не снимали (прямой вызов до _ready) — считаем текущий урон базой.
-	if not damage_base.has(weapon_id):
-		damage_base[weapon_id] = int(get(stat))
-	var total: float = float(damage_bonus.get(weapon_id, 0.0)) + percent
-	damage_bonus[weapon_id] = total
-	var value: int = damage_with_percent(weapon_id, total)
-	# Мелкий процент на малом уроне не должен теряться в округлении.
-	if percent > 0.0 and value <= int(get(stat)):
-		value = int(get(stat)) + 1
+## Значение статы при заданной сумме процентов — для превью карточек.
+func stat_with_percent(stat: String, percent: float) -> float:
+	if not stat_base.has(stat):
+		return 0.0
+	var base: Variant = stat_base[stat]
+	var value: float = float(base) * (1.0 + percent) + float(stat_flat.get(stat, 0.0))
+	if typeof(base) == TYPE_INT:
+		return float(int(round(value)))
+	return value
+
+## Добавить процент к стате: значение = база × (1 + сумма процентов) + плоские прибавки.
+## Возвращает новое значение — его показывают карточки и отчёт сборки.
+func add_percent(stat: String, percent: float) -> float:
+	_ensure_stat_base(stat)
+	stat_percent[stat] = float(stat_percent.get(stat, 0.0)) + percent
+	return _recalc_stat(stat, percent)
+
+## Плоская прибавка к стате — складывается с процентами, а не множит текущее значение.
+func add_flat(stat: String, value: float) -> void:
+	_ensure_stat_base(stat)
+	stat_flat[stat] = float(stat_flat.get(stat, 0.0)) + value
+	_recalc_stat(stat, 0.0)
+
+## Перезарядка: «частота +N%» — это база / (1 + сумма процентов), но не ниже min.
+func add_cooldown_rate(stat: String, percent: float, min_value: float) -> float:
+	_ensure_stat_base(stat)
+	stat_rate[stat] = float(stat_rate.get(stat, 0.0)) + percent
+	stat_min[stat] = maxf(float(stat_min.get(stat, 0.0)), min_value)
+	var value: float = float(stat_base[stat]) / (1.0 + float(stat_rate[stat]))
+	value = maxf(float(stat_min[stat]), value)
 	set(stat, value)
-	# Клинки держат урон в своих свойствах — им нужен пересчёт.
-	if weapon_id == "orbit" and weapons != null:
-		weapons.refresh_orbit_damage()
+	return value
+
+## База снимается при первом применении, если стата не попала в снимок на старте.
+func _ensure_stat_base(stat: String) -> void:
+	if stat_base.has(stat):
+		return
+	stat_base[stat] = get(stat)
+	stat_percent[stat] = 0.0
+	stat_flat[stat] = 0.0
+	stat_rate[stat] = 0.0
+
+## Записать стату по формуле «база + проценты + флеты» и обновить зависимые узлы.
+func _recalc_stat(stat: String, percent: float) -> float:
+	var base: Variant = stat_base[stat]
+	var value: float = float(base) * (1.0 + float(stat_percent.get(stat, 0.0))) + float(stat_flat.get(stat, 0.0))
+	if typeof(base) == TYPE_INT:
+		var rounded: int = int(round(value))
+		# Округление не должно съедать прибавку: за взятый процент минимум +1.
+		if percent > 0.0 and rounded <= int(get(stat)):
+			rounded = int(get(stat)) + 1
+		set(stat, rounded)
+		value = float(rounded)
+	else:
+		set(stat, value)
+	# Клинки держат урон и размер в своих свойствах — им нужен пересчёт.
+	if weapons != null:
+		if stat == "orbit_damage":
+			weapons.refresh_orbit_damage()
+		elif stat == "orbit_blade_size":
+			weapons.apply_orbit_size()
 	return value
 
 func scaled_area(radius: float) -> float:

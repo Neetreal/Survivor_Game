@@ -100,8 +100,8 @@ func boost_weapon_damage(weapon_id: String) -> Dictionary:
 	if stat == "":
 		return {}
 	var before: int = int(p.get(stat))
-	# Проценты суммируются: урон = база + все взятые проценты (см. Player.add_damage_percent).
-	var after: int = int(p.call("add_damage_percent", weapon_id, LEVEL5_DAMAGE_PERCENT))
+	# Проценты суммируются: урон = база × (1 + все взятые проценты), см. Player.add_percent.
+	var after: int = int(p.call("add_percent", stat, LEVEL5_DAMAGE_PERCENT))
 	p.emit_stats_changed()
 	return {"weapon": weapon_id, "before": before, "after": after}
 
@@ -121,9 +121,10 @@ func random_boost_weapon() -> String:
 func make_boost_card(weapon_id: String) -> Dictionary:
 	var weapon_name: String = Loc.t(WeaponData.title_of(weapon_id))
 	var before: int = weapon_damage(weapon_id)
-	var total: float = float(p.call("damage_percent", weapon_id)) + LEVEL5_DAMAGE_PERCENT
-	# Тот же расчёт, что и в add_damage_percent: превью должно совпадать с реальным уроном.
-	var after: int = maxi(int(p.call("damage_with_percent", weapon_id, total)), before + 1)
+	var stat: String = str(WEAPON_DAMAGE_VARS.get(weapon_id, ""))
+	var total: float = float(p.call("stat_percent_of", stat)) + LEVEL5_DAMAGE_PERCENT
+	# Тот же расчёт, что и в add_percent: превью должно совпадать с реальным уроном.
+	var after: int = maxi(int(p.call("stat_with_percent", stat, total)), before + 1)
 	return {
 		"id": "boost:%s" % weapon_id,
 		"title": Loc.t("Урон +50%%: %s") % weapon_name,
@@ -183,15 +184,9 @@ func apply_upgrade(upgrade_id: String) -> void:
 	p.emit_hp_changed()
 	p.emit_stats_changed()
 
-## Обратная таблица «переменная урона → id заклинания»: нужна картам «+N% урона».
-static func weapon_of_damage_stat(stat: String) -> String:
-	for weapon_raw in WEAPON_DAMAGE_VARS.keys():
-		if str(WEAPON_DAMAGE_VARS[weapon_raw]) == stat:
-			return str(weapon_raw)
-	return ""
-
 ## Универсальное применение улучшения по описанию из данных.
 ## op: add_int | mul_int | mul_float | mul_cooldown | sub_clamped | add_float | max_hp | heal
+## mul_int / mul_float / mul_cooldown — проценты от базы (суммой), остальные — плоские.
 func _apply_stat_upgrade(entry: Dictionary) -> void:
 	var op: String = str(entry.get("op", ""))
 	var value: float = float(entry.get("value", 0.0))
@@ -202,28 +197,26 @@ func _apply_stat_upgrade(entry: Dictionary) -> void:
 			# Предел карты соблюдаем и при прямом применении, а не только в пуле.
 			if entry.has("cap"):
 				grown = mini(grown, int(entry["cap"]))
-			p.set(stat, grown)
-		"mul_int":
-			# Урон заклинаний: 1.25 — это «+25% к базе» и сумма с другими процентами,
-			# а не умножение текущего урона (иначе получался снежный ком).
-			var damage_weapon: String = weapon_of_damage_stat(stat)
-			if damage_weapon != "":
-				p.call("add_damage_percent", damage_weapon, value - 1.0)
+			# У статы с процентами плоская прибавка копится отдельно, иначе она терялась бы.
+			if bool(p.call("has_stat_base", stat)):
+				p.call("add_flat", stat, float(value))
 			else:
-				p.set(stat, int(ceil(float(p.get(stat)) * value)))
-		"mul_float":
-			# То же правило для урона, если карточка задаст множитель во float.
-			var float_damage_weapon: String = weapon_of_damage_stat(stat)
-			if float_damage_weapon != "":
-				p.call("add_damage_percent", float_damage_weapon, value - 1.0)
-			else:
-				p.set(stat, float(p.get(stat)) * value)
+				p.set(stat, grown)
+		"mul_int", "mul_float":
+			# 1.25 — это «+25% к БАЗЕ»; проценты суммируются, каскада нет.
+			p.call("add_percent", stat, value - 1.0)
 		"mul_cooldown":
-			p.set(stat, maxf(float(entry.get("min", 0.2)), float(p.get(stat)) * value))
+			# «Частота +20%» = перезарядка × 0.82 при первой карте, дальше складывается:
+			# база / (1 + сумма процентов частоты), но не ниже min.
+			p.call("add_cooldown_rate", stat, 1.0 / value - 1.0, float(entry.get("min", 0.2)))
 		"sub_clamped":
 			p.set(stat, maxf(float(entry.get("min", 0.0)), float(p.get(stat)) - value))
 		"add_float":
-			p.set(stat, float(p.get(stat)) + value)
+			# Плоская прибавка к стате, у которой есть проценты, — копится отдельно.
+			if bool(p.call("has_stat_base", stat)):
+				p.call("add_flat", stat, value)
+			else:
+				p.set(stat, float(p.get(stat)) + value)
 		"set_int":
 			p.set(stat, int(value))
 		"set_float":

@@ -20,6 +20,33 @@ const GENERIC: Array = [
 	{"id": "xp_gain", "title": "Опыт +15%", "desc": "Кристаллы дают больше опыта", "stat": "xp_multiplier", "op": "mul_float", "value": 1.15},
 ]
 
+## Все статы, которые карточки, пассивки и эволюции меняют ПРОЦЕНТАМИ.
+## Список собирается из данных: игрок снимает по нему базу на старте забега
+## (Player._snapshot_stat_base), чтобы проценты считались от базы, а не каскадом.
+static func percent_stats() -> Array:
+	var stats: Array = []
+	for entry in _all_entries():
+		var op: String = str(entry.get("op", ""))
+		if op != "mul_int" and op != "mul_float" and op != "mul_cooldown":
+			continue
+		var stat: String = str(entry.get("stat", ""))
+		if stat != "" and not stats.has(stat):
+			stats.append(stat)
+	return stats
+
+## Все записи «стата + op + value»: общие карточки, улучшения заклинаний,
+## эффекты эволюций и пассивные предметы.
+static func _all_entries() -> Array:
+	var list: Array = []
+	list.append_array(GENERIC)
+	for def in WeaponData.LIST:
+		list.append_array(def.get("upgrades", []))
+		for evo in WeaponData.evolutions_of(def):
+			list.append_array(evo.get("apply", []))
+	for passive_def in PassiveData.LIST:
+		list.append(passive_def)
+	return list
+
 ## Доступные эволюции: заклинание изучено, эволюция ещё не взята.
 ## Требования к пассивке больше нет: эволюции выдаются за мини-боссов (`main.on_evo_core_collected`),
 ## а не за собранный билд. Заклинание всё ещё должно быть изучено — эволюция не появляется
