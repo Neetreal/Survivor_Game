@@ -62,7 +62,7 @@ static func available_evolutions(player: Node) -> Array:
 				continue
 			list.append({
 				"id": str(evo["id"]),
-				"title": "ЭВОЛЮЦИЯ: %s" % str(evo["name"]),
+				"title": Loc.t("ЭВОЛЮЦИЯ: %s") % Loc.t(str(evo["name"])),
 				"desc": str(evo["desc"]),
 			})
 	return list
@@ -87,7 +87,8 @@ static func build(player: Node) -> Array:
 			continue
 		pool.append({
 			"id": "passive_" + passive_id,
-			"title": "%s %d→%d" % [str(passive_def["name"]), level, level + 1],
+			# Переводим части заранее: готовую строку «Книга мудрости 2→3» словарь не знает.
+			"title": "%s %d→%d" % [Loc.t(str(passive_def["name"])), level, level + 1],
 			"desc": str(passive_def["desc"]),
 		})
 	return pool

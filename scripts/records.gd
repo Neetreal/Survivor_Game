@@ -365,7 +365,7 @@ func favorite_hero_name() -> String:
 		return "—"
 	for char_data in characters:
 		if str(char_data["id"]) == best_id:
-			return "%s (%d забегов)" % [str(char_data["name"]), best_runs]
+			return Loc.t("%s (%d забегов)") % [Loc.t(str(char_data["name"])), best_runs]
 	return best_id
 
 func set_selected_character(char_id: String) -> void:

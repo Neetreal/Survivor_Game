@@ -104,7 +104,7 @@ const EN: Dictionary = {
 	"Время: 00:00": "Time: 00:00",
 	"Время: 10:00": "Time: 10:00",
 	"Все герои": "All heroes",
-	"Всего забегов: %d\nВсего убийств: %d\nВремя в игре: %s\nЗаработано золота: %d\nЗолото сейчас: %d\nПобед: %d   ·   Поражений: %d\nЛюбимый герой: %s\nОткрыто заклинаний: %d / 7": "Runs: %d\nKills: %d\nPlay time: %s\nGold earned: %d\nGold now: %d\nWins: %d   ·   Losses: %d\nFavorite hero: %s\nSpells unlocked: %d / 7",
+	"Всего забегов: %d\nВсего убийств: %d\nВремя в игре: %s\nЗаработано золота: %d\nЗолото сейчас: %d\nПобед: %d   ·   Поражений: %d\nЛюбимый герой: %s\nОткрыто заклинаний: %d / %d": "Runs: %d\nKills: %d\nPlay time: %s\nGold earned: %d\nGold now: %d\nWins: %d   ·   Losses: %d\nFavorite hero: %s\nSpells unlocked: %d / %d",
 	"Всего забегов: 0": "Runs: 0",
 	"Входящий урон уменьшается на 1": "Incoming damage reduced by 1",
 	"Выживальщик": "Survivor",
@@ -431,6 +431,21 @@ const EN: Dictionary = {
 	"▶ Лес": "▶ Forest",
 	"▶ Оконный": "▶ Windowed",
 	"▶ Топкие болота": "▶ Mires",
+	# Карточки и подписи стрел: их не хватало в переводе — в EN-режиме они оставались русскими.
+	"+1 стрела": "+1 bolt",
+	"Выпускать ещё одну стрелу за раз": "Fire one more bolt at a time",
+	"Заточка +25%": "Sharpening +25%",
+	"Стрелы наносят больше урона": "Bolts deal more damage",
+	"Стрелы летят чаще": "Bolts fly more often",
+	"Стрела проходит сквозь ещё одного врага": "The bolt pierces one more enemy",
+	"После попадания стрела скачет в следующего врага": "After a hit the bolt jumps to the next enemy",
+	"Стрелы пробивают всех на линии, +2 стрелы, +40% урона, шире веер": "Bolts pierce every enemy in a line, +2 bolts, +40% damage, wider fan",
+	"Стрелы сами поворачивают за целью, +60% урона, +1 стрела, чаще": "Bolts home in on their target, +60% damage, +1 bolt, faster",
+	"Лучник бьёт стрелами по ближайшим врагам": "The archer shoots the nearest enemies",
+	# Общие подписи окон.
+	"Ловушки арены": "Arena traps",
+	"Прочее": "Other",
+	"ЭВОЛЮЦИЯ: %s": "EVOLUTION: %s",
 }
 
 # ── Работа с языком: перевод строки, переключение, обход дерева сцены при старте.

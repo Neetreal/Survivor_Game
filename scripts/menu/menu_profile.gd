@@ -30,7 +30,7 @@ func format_play_time(total_seconds: float) -> String:
 # ── Текст профиля: счётчики за всё время и число открытых заклинаний.
 func build_profile() -> void:
 	var data: Dictionary = Records.profile
-	profile_stats.text = Loc.t("Всего забегов: %d\nВсего убийств: %d\nВремя в игре: %s\nЗаработано золота: %d\nЗолото сейчас: %d\nПобед: %d   ·   Поражений: %d\nЛюбимый герой: %s\nОткрыто заклинаний: %d / 7") % [
+	profile_stats.text = Loc.t("Всего забегов: %d\nВсего убийств: %d\nВремя в игре: %s\nЗаработано золота: %d\nЗолото сейчас: %d\nПобед: %d   ·   Поражений: %d\nЛюбимый герой: %s\nОткрыто заклинаний: %d / %d") % [
 		int(data["total_runs"]),
 		int(data["total_kills"]),
 		format_play_time(float(data["total_time"])),
@@ -40,5 +40,6 @@ func build_profile() -> void:
 		int(data["deaths"]),
 		Records.favorite_hero_name(),
 		data["spells_seen"].size(),
+		WeaponData.LIST.size(), # всего заклинаний — из данных, чтобы число не устаревало
 	]
 	achievements_button.text = Loc.t("Достижения (%d / %d)") % [Records.achievement_count(), Records.achievement_definitions.size()]
