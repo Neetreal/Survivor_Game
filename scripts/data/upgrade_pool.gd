@@ -12,7 +12,6 @@ extends RefCounted
 
 ## Общие улучшения: не привязаны к заклинанию, доступны всегда.
 const GENERIC: Array = [
-	{"id": "move_speed", "title": "Скорость +12%", "desc": "Бегай быстрее", "stat": "speed", "op": "mul_float", "value": 1.12},
 	{"id": "max_hp", "title": "+20 к здоровью", "desc": "Максимум HP +20 и лечение на 20", "op": "max_hp", "value": 20},
 	{"id": "armor", "title": "Броня +1", "desc": "Входящий урон уменьшается на 1", "stat": "armor", "op": "add_int", "value": 1},
 	{"id": "magnet", "title": "Магнит +60%", "desc": "Кристаллы притягиваются с большего расстояния", "stat": "magnet_radius", "op": "mul_float", "value": 1.6},
