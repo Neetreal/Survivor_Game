@@ -441,6 +441,32 @@ func _ensure_stat_base(stat: String) -> bool:
 	stat_rate[stat] = 0.0
 	return true
 
+## Даст ли карточка хоть какой-то эффект: проверяем минимумы, в которые уже упёрлись
+## (перезарядка через частоту и «замедление сильнее»). Карточки «в никуда» в пул не попадают.
+func can_gain(entry: Dictionary) -> bool:
+	var stat: String = str(entry.get("stat", ""))
+	if stat == "":
+		return true
+	var current: float = float(get(stat))
+	match str(entry.get("op", "")):
+		"sub_clamped":
+			# Например «Мороз сильнее»: считаем следующий шаг и сравниваем с текущим.
+			var slow_min: float = float(entry.get("min", 0.0))
+			var slow_next: float = maxf(slow_min, current - float(entry.get("value", 0.0)))
+			return slow_next < current - 0.0001
+		"mul_cooldown":
+			if not stat_base.has(stat):
+				return true
+			var card_value: float = float(entry.get("value", 1.0))
+			if card_value <= 0.0:
+				return true
+			var cd_min: float = maxf(float(entry.get("min", 0.2)), float(stat_min.get(stat, 0.0)))
+			var next_rate: float = float(stat_rate.get(stat, 0.0)) + (1.0 / card_value - 1.0)
+			# Ниже min значение не опустится, но до него карточка ещё работает.
+			var cd_next: float = maxf(cd_min, float(stat_base[stat]) / (1.0 + next_rate))
+			return cd_next < current - 0.0001
+	return true
+
 ## Записать стату по формуле «база + проценты + флеты» и обновить зависимые узлы.
 func _recalc_stat(stat: String, percent: float) -> float:
 	var base: Variant = stat_base[stat]

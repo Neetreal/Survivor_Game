@@ -77,6 +77,9 @@ static func build(player: Node) -> Array:
 		for upgrade in def.get("upgrades", []):
 			if not _under_cap(player, upgrade):
 				continue
+			# Карточка, упёршаяся в минимум (перезарядка, замедление), эффекта не даст.
+			if not bool(player.call("can_gain", upgrade)):
+				continue
 			pool.append(upgrade)
 	pool.append_array(GENERIC)
 	for passive_def in PassiveData.LIST:
