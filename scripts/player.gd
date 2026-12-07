@@ -400,19 +400,22 @@ func stat_with_percent(stat: String, percent: float) -> float:
 ## Добавить процент к стате: значение = база × (1 + сумма процентов) + плоские прибавки.
 ## Возвращает новое значение — его показывают карточки и отчёт сборки.
 func add_percent(stat: String, percent: float) -> float:
-	_ensure_stat_base(stat)
+	if not _ensure_stat_base(stat):
+		return 0.0
 	stat_percent[stat] = float(stat_percent.get(stat, 0.0)) + percent
 	return _recalc_stat(stat, percent)
 
 ## Плоская прибавка к стате — складывается с процентами, а не множит текущее значение.
 func add_flat(stat: String, value: float) -> void:
-	_ensure_stat_base(stat)
+	if not _ensure_stat_base(stat):
+		return
 	stat_flat[stat] = float(stat_flat.get(stat, 0.0)) + value
 	_recalc_stat(stat, 0.0)
 
 ## Перезарядка: «частота +N%» — это база / (1 + сумма процентов), но не ниже min.
 func add_cooldown_rate(stat: String, percent: float, min_value: float) -> float:
-	_ensure_stat_base(stat)
+	if not _ensure_stat_base(stat):
+		return 0.0
 	stat_rate[stat] = float(stat_rate.get(stat, 0.0)) + percent
 	stat_min[stat] = maxf(float(stat_min.get(stat, 0.0)), min_value)
 	var value: float = float(stat_base[stat]) / (1.0 + float(stat_rate[stat]))
@@ -421,13 +424,22 @@ func add_cooldown_rate(stat: String, percent: float, min_value: float) -> float:
 	return value
 
 ## База снимается при первом применении, если стата не попала в снимок на старте.
-func _ensure_stat_base(stat: String) -> void:
+## false — статы нет (опечатка в данных), тогда улучшение просто ничего не делает.
+func _ensure_stat_base(stat: String) -> bool:
+	if stat == "":
+		push_warning("Улучшение без статы — проверь данные")
+		return false
 	if stat_base.has(stat):
-		return
-	stat_base[stat] = get(stat)
+		return true
+	var value: Variant = get(stat)
+	if value == null:
+		push_warning("Нет статы «%s» у игрока — проверь данные улучшений" % stat)
+		return false
+	stat_base[stat] = value
 	stat_percent[stat] = 0.0
 	stat_flat[stat] = 0.0
 	stat_rate[stat] = 0.0
+	return true
 
 ## Записать стату по формуле «база + проценты + флеты» и обновить зависимые узлы.
 func _recalc_stat(stat: String, percent: float) -> float:
