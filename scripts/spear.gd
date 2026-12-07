@@ -28,7 +28,7 @@ var pending_position: Vector2 = Vector2.ZERO
 var hit_enemies: Array = []
 
 @onready var visual: Polygon2D = $Visual
-@onready var shape: CollisionShape2D = $CollisionShape2D
+@onready var collision: CollisionShape2D = $CollisionShape2D
 
 func configure(angle: float, dmg: int, reach_length: float, push: float, stun_time: float, spawn_position: Vector2) -> void:
 	direction = Vector2.from_angle(angle)
@@ -44,16 +44,17 @@ func _ready() -> void:
 	rotation = direction.angle()
 	area_entered.connect(_on_area_entered)
 	# Хитбокс — коридор вперёд по локальной оси X. Форму копируем: в сцене она общая.
-	var rect: RectangleShape2D = (shape.shape as RectangleShape2D).duplicate()
+	var rect: RectangleShape2D = (collision.shape as RectangleShape2D).duplicate()
 	rect.size = Vector2(reach, THRUST_WIDTH)
-	shape.shape = rect
-	shape.position = Vector2(START_OFFSET + reach * 0.5, 0.0)
+	collision.shape = rect
+	collision.position = Vector2(START_OFFSET + reach * 0.5, 0.0)
 	_animate_thrust()
 	FX.burst(pending_position + direction * (START_OFFSET + reach), Color(0.8, 0.92, 1.0), 6, 120.0)
 
 ## Древко выезжает и возвращается; по завершении узел удаляется сам.
 func _animate_thrust() -> void:
 	var full_scale: float = reach / SHAFT_LENGTH
+	visual.position = Vector2(START_OFFSET, 0.0) # древко начинается там же, где хитбокс
 	visual.scale = Vector2(0.12, 1.0)
 	var tween: Tween = create_tween()
 	tween.tween_property(visual, "scale:x", full_scale, EXTEND_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
