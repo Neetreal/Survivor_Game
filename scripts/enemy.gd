@@ -46,6 +46,8 @@ var orbit_cooldown: float = 0.0
 var boomerang_cooldown: float = 0.0
 var slow_timer: float = 0.0
 var slow_factor: float = 0.5
+# Стан от толчка (копьё): пока > 0, враг не идёт сам — его несёт только толчок.
+var stun_timer: float = 0.0
 var shoot_timer: float = 1.0
 # Атаки босса
 var burst_timer: float = 2.0
@@ -203,6 +205,7 @@ func reset_state() -> void:
 	boomerang_cooldown = 0.0
 	slow_timer = 0.0
 	slow_factor = 0.5
+	stun_timer = 0.0
 	shoot_timer = 1.0
 	burst_timer = 2.0
 	dash_timer = 4.0
@@ -375,6 +378,8 @@ func _physics_process(delta: float) -> void:
 		boomerang_cooldown -= delta
 	if slow_timer > 0.0:
 		slow_timer -= delta
+	if stun_timer > 0.0:
+		stun_timer -= delta
 	if flash_timer > 0.0:
 		flash_timer -= delta
 		if flash_timer <= 0.0:
@@ -417,6 +422,8 @@ func _physics_process(delta: float) -> void:
 	# Разделение: вектор готовит main.update_separation по сетке — только для видимых.
 	var separation: Vector2 = calculate_separation() if on_screen else Vector2.ZERO
 	var effective_speed: float = speed * (slow_factor if slow_timer > 0.0 else 1.0)
+	if stun_timer > 0.0:
+		effective_speed = 0.0 # стан: врага несёт только толчок
 	var velocity: Vector2
 	if enemy_type == "boss":
 		velocity = boss_movement(delta, dir, separation, effective_speed)
@@ -821,7 +828,10 @@ func calculate_separation() -> Vector2:
 	# на каждого врага при лимите 120+ был бы слишком дорогим.
 	return separation_push
 
-func take_damage(amount: int, from_position: Vector2, source_id: String = "other") -> void:
+## knockback — сила толчка (по умолчанию прежние 170), push_dir — направление
+## (нулевой вектор = от точки попадания), stun — сколько враг не идёт сам.
+func take_damage(amount: int, from_position: Vector2, source_id: String = "other",
+		knockback: float = 170.0, push_dir: Vector2 = Vector2.ZERO, stun: float = 0.0) -> void:
 	# По мёртвому (и по спящему в пуле) врагу урон не проходит: иначе die() войдёт повторно.
 	if not in_use or dead or is_queued_for_deletion():
 		return
@@ -840,8 +850,17 @@ func take_damage(amount: int, from_position: Vector2, source_id: String = "other
 	# В зачёт идёт только реально прошедший урон: остаток HP, а не «заявленный».
 	RunStats.add_damage(source_id, mini(amount, hp))
 	hp -= amount
+	# Толчок: по умолчанию от точки попадания, копьё задаёт направление выпада.
 	var away: Vector2 = (global_position - from_position).normalized()
-	knockback_velocity += away * 170.0 / scale.x
+	if push_dir != Vector2.ZERO:
+		away = push_dir.normalized()
+	if is_mini_boss or enemy_type == "boss":
+		# Крупных нельзя «отодвинуть» навсегда: толчок слабее, стан не действует.
+		knockback *= 0.3
+		stun = 0.0
+	knockback_velocity += away * knockback / scale.x
+	if stun > 0.0:
+		stun_timer = maxf(stun_timer, stun)
 	set_flash(Color(3.0, 3.0, 3.0))
 	flash_timer = 0.08
 	spawn_damage_number(amount)
