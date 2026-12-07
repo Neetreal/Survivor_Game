@@ -8,7 +8,7 @@
 (`hero_%s.png`, `enemy_%s.png`, `%s.png`), поэтому в сценах этих ссылок не видно — список
 собран по местам вызова `load()` и `FxVisual.use_sprite()`.
 
-## Герои — 5 штук × 3 кадра
+## Герои — 6 штук × 3 кадра
 
 Папка `art/sprites/`, высота ~40 px, PNG с прозрачностью, вид сверху-3/4.
 
@@ -19,6 +19,7 @@
 | `storm` Грозовой маг | `hero_storm.png` | `hero_storm_walk1.png` | `hero_storm_walk2.png` |
 | `druid` Друид | `hero_druid.png` | `hero_druid_walk1.png` | `hero_druid_walk2.png` |
 | `fire` Огненный маг | `hero_fire.png` | `hero_fire_walk1.png` | `hero_fire_walk2.png` |
+| `spearman` Копейщик | `hero_spearman.png` | `hero_spearman_walk1.png` | `hero_spearman_walk2.png` |
 
 Кадры шага обязаны быть на **общем холсте** (центр по X, привязка по низу) — иначе
 персонаж дёргается. Именно для этого в `tools/make_sprites.py` есть `--common-canvas`.

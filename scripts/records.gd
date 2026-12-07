@@ -158,6 +158,7 @@ var characters: Array = [
 	{"id": "storm", "name": "Грозовой маг", "spell": "chain", "spell_name": "Цепная молния", "desc": "Быстрый и хрупкий", "max_hp": 80, "speed": 250.0, "armor": 0, "magnet": 95.0, "color": Color(0.65, 0.45, 0.95)},
 	{"id": "druid", "name": "Друид", "spell": "nova", "spell_name": "Нова", "desc": "Большой магнит для кристаллов", "max_hp": 110, "speed": 220.0, "armor": 0, "magnet": 140.0, "color": Color(0.45, 0.85, 0.35)},
 	{"id": "fire", "name": "Огненный маг", "spell": "fireball", "spell_name": "Огненный шар", "desc": "Хрупкий, но жжёт толпы площадью", "max_hp": 75, "speed": 240.0, "armor": 0, "magnet": 90.0, "color": Color(1.0, 0.45, 0.2)},
+	{"id": "spearman", "name": "Копейщик", "spell": "spear", "spell_name": "Копьё", "desc": "Ближний бой: выпад бьёт всех перед собой и отталкивает", "max_hp": 120, "speed": 220.0, "armor": 1, "magnet": 85.0, "color": Color(0.55, 0.78, 0.92)},
 ]
 
 func _ready() -> void:

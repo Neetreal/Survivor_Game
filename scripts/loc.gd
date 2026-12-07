@@ -435,6 +435,8 @@ const EN: Dictionary = {
 	"Стрелы пробивают всех на линии, +2 стрелы, +40% урона, шире веер": "Bolts pierce every enemy in a line, +2 bolts, +40% damage, wider fan",
 	"Стрелы сами поворачивают за целью, +60% урона, +1 стрела, чаще": "Bolts home in on their target, +60% damage, +1 bolt, faster",
 	"Лучник бьёт стрелами по ближайшим врагам": "The archer shoots the nearest enemies",
+	"Копейщик": "Spearman",
+	"Ближний бой: выпад бьёт всех перед собой и отталкивает": "Melee: the thrust hits everyone in front and knocks them back",
 	# Копьё: короткий выпад с отталкиванием.
 	"Короткий выпад: бьёт всех перед собой и отталкивает": "Short thrust: hits everyone in front and knocks them back",
 	"Копьё бьёт сильнее": "The spear hits harder",
