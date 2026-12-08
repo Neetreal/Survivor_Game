@@ -53,8 +53,8 @@ var frost_radius: float = 130.0
 var frost_slow: float = 0.5 # Множитель скорости врагов (0.5 = вдвое медленнее)
 
 # Копьё — пробивающий выстрел по прямой
-var spear_damage: int = 30
-var spear_cooldown: float = 1.5
+var spear_damage: int = 24
+var spear_cooldown: float = 2.0
 var spear_count: int = 1
 var spear_reach: float = 180.0 # длина выпада: копьё — оружие ближнего боя
 var spear_knockback: float = 260.0 # сила отталкивания вдоль выпада (фишка копья)

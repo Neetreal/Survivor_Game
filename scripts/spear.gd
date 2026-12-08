@@ -1,15 +1,17 @@
 extends Area2D
 ## Копьё: короткий выпад перед игроком (референс — копьё из Terraria).
 ##
-## Это не снаряд: древко выезжает из игрока и возвращается за 0.16 с, а всё, что
-## оказалось в коридоре перед ним, получает урон и отлетает вдоль выпада.
+## Это не снаряд: древко медленно выезжает из игрока и возвращается за 0.34 с, а всё,
+## что оказалось в коридоре перед ним, получает урон и отлетает вдоль выпада.
 ## Узел стоит на игроке и повёрнут по направлению удара, хитбокс и визуал тянутся
 ## по локальной оси +X на длину `reach`.
 
-## Сколько живёт выпад целиком.
-const THRUST_TIME: float = 0.16
-## За сколько древко выезжает на полную длину (остальное время — возврат).
-const EXTEND_TIME: float = 0.06
+## За сколько древко выезжает на полную длину. Выпад тяжёлый, не мгновенный.
+const EXTEND_TIME: float = 0.14
+## Возврат древка — чуть дольше выпада, чтобы удар читался глазом.
+const RETURN_TIME: float = 0.20
+## Сколько живёт выпад целиком (за это время узел удаляется).
+const THRUST_TIME: float = EXTEND_TIME + RETURN_TIME
 ## Длина заготовки-полигона: на неё делим масштаб, чтобы визуал совпал с `reach`.
 const SHAFT_LENGTH: float = 36.0
 ## Толщина коридора попадания.
@@ -20,7 +22,7 @@ const START_OFFSET: float = 10.0
 const MIN_REACH: float = 40.0
 
 var direction: Vector2 = Vector2.RIGHT
-var damage: int = 30
+var damage: int = 24
 var reach: float = 180.0
 var knockback: float = 260.0
 var stun: float = 0.1
@@ -47,9 +49,8 @@ func _ready() -> void:
 	var rect: RectangleShape2D = (collision.shape as RectangleShape2D).duplicate()
 	rect.size = Vector2(reach, THRUST_WIDTH)
 	collision.shape = rect
-	collision.position = Vector2(START_OFFSET + reach * 0.5, 0.0)
 	_animate_thrust()
-	FX.burst(pending_position + direction * (START_OFFSET + reach), Color(0.8, 0.92, 1.0), 6, 120.0)
+	_update_hitbox() # сразу короткий: иначе первый физический тик ударит на всю длину
 
 ## Древко выезжает и возвращается; по завершении узел удаляется сам.
 func _animate_thrust() -> void:
@@ -58,8 +59,24 @@ func _animate_thrust() -> void:
 	visual.scale = Vector2(0.12, 1.0)
 	var tween: Tween = create_tween()
 	tween.tween_property(visual, "scale:x", full_scale, EXTEND_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(visual, "scale:x", 0.12, THRUST_TIME - EXTEND_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(_on_full_extension)
+	tween.tween_property(visual, "scale:x", 0.12, RETURN_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	tween.tween_callback(queue_free)
+
+## Вспышка на наконечнике — ровно в момент, когда копьё дотянулось до цели.
+func _on_full_extension() -> void:
+	FX.burst(pending_position + direction * (START_OFFSET + reach), Color(0.8, 0.92, 1.0), 6, 120.0)
+
+func _process(_delta: float) -> void:
+	_update_hitbox()
+
+## Хитбокс едет вместе с древком: пока копьё не дотянулось до врага, оно его не бьёт.
+## Иначе при медленном выпаде урон прилетал бы на всю длину сразу.
+func _update_hitbox() -> void:
+	var length: float = clampf(SHAFT_LENGTH * visual.scale.x, 12.0, reach)
+	var rect: RectangleShape2D = collision.shape as RectangleShape2D
+	rect.size = Vector2(length, THRUST_WIDTH)
+	collision.position = Vector2(START_OFFSET + length * 0.5, 0.0)
 
 func _physics_process(_delta: float) -> void:
 	# Сигнал может пропустить врага, вошедшего на быстром шаге — проверяем перекрытия руками.
