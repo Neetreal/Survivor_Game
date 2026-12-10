@@ -279,6 +279,7 @@ func try_throw_boomerang() -> void:
 
 ## Копьё — короткий выпад: цель ищется только в пределах выпада, древко
 ## выезжает и возвращается, всех в коридоре отбрасывает вдоль удара.
+## Выпад привязан к игроку (`p`), поэтому едет за ним, если он убегает.
 func try_thrust_spear() -> bool:
 	var reach: float = p.scaled_area(p.spear_reach)
 	var target = p.find_nearest_enemy([], reach + 24.0)
@@ -289,7 +290,7 @@ func try_thrust_spear() -> bool:
 		var spread: float = (float(i) - float(p.spear_count - 1) / 2.0) * 0.18
 		var angle: float = base_angle + spread
 		var spear = SpearScene.instantiate()
-		spear.configure(angle, p.scaled_damage(p.spear_damage), reach, p.spear_knockback, p.spear_stun, p.global_position)
+		spear.configure(angle, p.scaled_damage(p.spear_damage), reach, p.spear_knockback, p.spear_stun, p)
 		get_tree().current_scene.call_deferred("add_child", spear)
 	AudioManager.play("boomerang", -12.0, 1.35)
 	return true

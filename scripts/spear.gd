@@ -3,8 +3,9 @@ extends Area2D
 ##
 ## Это не снаряд: древко медленно выезжает из игрока и возвращается за 0.34 с, а всё,
 ## что оказалось в коридоре перед ним, получает урон и отлетает вдоль выпада.
-## Узел стоит на игроке и повёрнут по направлению удара, хитбокс и визуал тянутся
-## по локальной оси +X на длину `reach`.
+## Копьё **привязано к игроку** (как в Terraria): пока оно выдвинуто, оно едет вместе
+## с ним, а направление удара остаётся тем, каким было в момент замаха.
+## Узел повёрнут по направлению удара, хитбокс и визуал тянутся по локальной оси +X.
 
 ## За сколько древко выезжает на полную длину. Выпад тяжёлый, не мгновенный.
 const EXTEND_TIME: float = 0.14
@@ -26,24 +27,25 @@ var damage: int = 24
 var reach: float = 180.0
 var knockback: float = 260.0
 var stun: float = 0.1
-var pending_position: Vector2 = Vector2.ZERO
 var hit_enemies: Array = []
+## К кому привязано копьё: за ним оно и едет, пока выпад не закончится.
+var anchor: Node2D = null
 
 @onready var visual: Polygon2D = $Visual
 @onready var collision: CollisionShape2D = $CollisionShape2D
 
-func configure(angle: float, dmg: int, reach_length: float, push: float, stun_time: float, spawn_position: Vector2) -> void:
+func configure(angle: float, dmg: int, reach_length: float, push: float, stun_time: float, anchor_node: Node2D) -> void:
 	direction = Vector2.from_angle(angle)
 	damage = dmg
 	reach = maxf(reach_length, MIN_REACH)
 	knockback = push
 	stun = stun_time
-	pending_position = spawn_position
+	anchor = anchor_node
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
-	global_position = pending_position
 	rotation = direction.angle()
+	_follow_anchor()
 	area_entered.connect(_on_area_entered)
 	# Хитбокс — коридор вперёд по локальной оси X. Форму копируем: в сцене она общая.
 	var rect: RectangleShape2D = (collision.shape as RectangleShape2D).duplicate()
@@ -65,10 +67,17 @@ func _animate_thrust() -> void:
 
 ## Вспышка на наконечнике — ровно в момент, когда копьё дотянулось до цели.
 func _on_full_extension() -> void:
-	FX.burst(pending_position + direction * (START_OFFSET + reach), Color(0.8, 0.92, 1.0), 6, 120.0)
+	FX.burst(global_position + direction * (START_OFFSET + reach), Color(0.8, 0.92, 1.0), 6, 120.0)
 
 func _process(_delta: float) -> void:
+	_follow_anchor()
 	_update_hitbox()
+
+## Копьё держится в руках: если игрок убежал во время выпада, древко едет за ним,
+## а не остаётся в воздухе на месте замаха. Направление при этом не меняется.
+func _follow_anchor() -> void:
+	if is_instance_valid(anchor):
+		global_position = anchor.global_position
 
 ## Хитбокс едет вместе с древком: пока копьё не дотянулось до врага, оно его не бьёт.
 ## Иначе при медленном выпаде урон прилетал бы на всю длину сразу.
@@ -79,6 +88,7 @@ func _update_hitbox() -> void:
 	collision.position = Vector2(START_OFFSET + length * 0.5, 0.0)
 
 func _physics_process(_delta: float) -> void:
+	_follow_anchor()
 	# Сигнал может пропустить врага, вошедшего на быстром шаге — проверяем перекрытия руками.
 	for area in get_overlapping_areas():
 		_on_area_entered(area)
